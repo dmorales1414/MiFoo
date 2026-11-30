@@ -37,9 +37,12 @@ export function RecipeForm({ form, submitLabel, onSubmit, busy, error, footerExt
       <View style={styles.topRow}>
         <PhotoPicker photo={form.photo} onChange={form.setPhoto} />
         <View style={styles.titleColumn}>
-          <Text style={styles.sectionLabel}>
-            Meal title <Text style={styles.sectionHint}>(required)</Text>
-          </Text>
+          <View style={styles.sectionRow}>
+            <Text style={styles.sectionLabel}>Meal Title</Text>
+            <View style={styles.requiredPill}>
+              <Text style={styles.requiredText}>Required</Text>
+            </View>
+          </View>
           <TextInput
             style={styles.input}
             value={form.title}
@@ -56,7 +59,7 @@ export function RecipeForm({ form, submitLabel, onSubmit, busy, error, footerExt
 
       <View style={{ gap: 10 }}>
         <Text style={styles.sectionLabel}>
-          Overview Details <Text style={styles.sectionHint}>(optional)</Text>
+          Overview Details <Text style={styles.sectionHint}>(Optional)</Text>
         </Text>
         <OverviewEditor form={form} />
       </View>
@@ -72,9 +75,12 @@ export function RecipeForm({ form, submitLabel, onSubmit, busy, error, footerExt
       </View>
 
       <View style={{ gap: 10 }}>
-        <Text style={styles.sectionLabel}>
-          Steps <Text style={styles.sectionHint}>(required)</Text>
-        </Text>
+        <View style={styles.sectionRow}>
+          <Text style={styles.sectionLabel}>Steps</Text>
+          <View style={styles.requiredPill}>
+            <Text style={styles.requiredText}>Required</Text>
+          </View>
+        </View>
         <StepsEditor form={form} />
       </View>
 

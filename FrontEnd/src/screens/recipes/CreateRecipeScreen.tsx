@@ -48,11 +48,11 @@ export default function CreateRecipeScreen() {
         <RecipeHeader />
         <View>
           <Text style={styles.pageTitle} accessibilityRole="header">
-            Create recipe
+            Create Recipe
           </Text>
-          <Text style={styles.pageSubtitle}>Meal title, ingredients and steps are required.</Text>
+          <Text style={styles.pageSubtitle}>Meal Title, Ingredients and Steps are Required.</Text>
         </View>
-        <RecipeForm form={form} submitLabel="Create recipe" onSubmit={submit} busy={busy} error={error} />
+        <RecipeForm form={form} submitLabel="Create Recipe" onSubmit={submit} busy={busy} error={error} />
       </KeyboardAwareScroll>
     </View>
   );
