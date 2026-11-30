@@ -16,7 +16,7 @@ from app.schemas.recipe import (
     RecipeIn,
     RecipeSummary,
 )
-from app.services import pantry
+from app.services import moderation, pantry
 
 SUGGESTION_POOL = 100  # how many of the newest shared meals are checked for suggestions
 
@@ -200,6 +200,15 @@ def get_recipe(recipe_id: UUID, user_id: UUID = Depends(get_current_user_id), db
 
 
 # ---- create / replace / delete ------------------------------------------------------------
+def _check_content(body: RecipeIn) -> None:
+    """Profanity in any text, then: the title must look like a meal and every ingredient like a food."""
+    moderation.require_clean(meal_name=body.title)
+    moderation.require_clean_many("ingredients", (i.name for i in body.ingredients))
+    moderation.require_clean_many("steps", body.steps)
+    moderation.require_food("meal", [body.title])
+    moderation.require_food("ingredient", [i.name for i in body.ingredients])
+
+
 def _overview(body: RecipeIn) -> dict:
     return {
         "prep_minutes": body.prep_minutes,
@@ -218,6 +227,7 @@ def _ingredient_payload(recipe_id: str, body: RecipeIn) -> list[dict]:
 
 @router.post("", response_model=RecipeDetail, response_model_by_alias=True, status_code=201)
 def create_recipe(body: RecipeIn, user_id: UUID = Depends(get_current_user_id), db: Client = Depends(get_supabase)):
+    _check_content(body)
     try:
         recipe = db.table("recipes").insert(
             {"user_id": str(user_id), "title": body.title, "steps": body.steps, **_overview(body)}
@@ -236,6 +246,7 @@ def create_recipe(body: RecipeIn, user_id: UUID = Depends(get_current_user_id), 
 def replace_recipe(
     recipe_id: UUID, body: RecipeIn, user_id: UUID = Depends(get_current_user_id), db: Client = Depends(get_supabase)
 ):
+    _check_content(body)
     _own_recipe(db, user_id, recipe_id)
     old_ids = [str(r["id"]) for r in _ingredient_rows(db, [str(recipe_id)])[str(recipe_id)]]
     try:
@@ -344,6 +355,7 @@ def set_photo(
         data = body.decode()
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
+    moderation.require_safe_photo(data, body.content_type)  # rejects inappropriate photos (422)
 
     path = f"{user_id}/{recipe_id}-{uuid4().hex[:8]}.{EXTENSIONS[body.content_type]}"
     try:

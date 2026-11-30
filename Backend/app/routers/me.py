@@ -7,6 +7,7 @@ from supabase import Client
 from app.api_deps import get_current_user_id
 from app.db.client import get_supabase
 from app.schemas.profile import Me, MeUpdate
+from app.services import moderation
 from app.services.auth import username_taken
 
 router = APIRouter(prefix="/me", tags=["me"])
@@ -58,6 +59,7 @@ def update_me(
     if changes.get("push_notifications_enabled", True) is None:
         raise HTTPException(status_code=400, detail="pushNotificationsEnabled must be true or false.")
 
+    moderation.require_clean(display_name=changes.get("display_name"), username=changes.get("username"))
     _load_me(db, user_id)  # makes sure both rows exist
 
     new_username = changes.get("username")

@@ -38,3 +38,20 @@ Public profile data (`profiles`: username, display name, avatar) is separate fro
 - Verified tokens are cached for `AUTH_CACHE_SECONDS` (60), so a logged-out token may work up to a minute.
 - Recipe photos are in a public bucket: anyone with the exact (random) link can view one; only the backend can upload.
 - Supabase rate-limits sign-ups/logins; the API reports this as a 429.
+
+## Content checks (added Nov 29)
+`app/services/moderation.py`, called from the recipe, item, signup and `/me` routes. Rejections are HTTP 422 with a sentence the app shows as is.
+
+| Check | Applies to | How |
+|---|---|---|
+| Profanity | meal name, ingredients, steps, food name and type, display name, username | `better-profanity` word filter on our server (free, no key, always on). Real foods it would flag ("Spotted Dick", "Cockles") are in `SAFE_PHRASES` |
+| "Is this a food?" | ingredient names, pantry item names, meal names | Words in `app/data/ingredients.py` pass instantly. Unknown names go to Claude in ONE call per save; answers are remembered in memory |
+| Photo | recipe photos (`PUT /recipes/{id}/photo`) | OpenAI moderation endpoint (free) flags sexual, graphic violent and self-harm images |
+
+Add these to `backend/.env` AND to Render -> Environment (never commit them):
+```
+ANTHROPIC_API_KEY=sk-ant-...
+OPENAI_API_KEY=sk-...
+# optional: ANTHROPIC_MODEL=claude-haiku-5-5   MODERATION_TIMEOUT_SECONDS=6
+```
+Both online checks **fail open**: no key, a timeout or an error means the entry is allowed (profanity is still blocked). Run `pip install -r requirements.txt` again (new package `better-profanity`).

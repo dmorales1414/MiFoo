@@ -18,6 +18,7 @@ export const CLASSIFICATION_SUGGESTIONS = [
   'Snacks',
   'Drinks',
   'Condiments',
+  'Dried Foods',
 ] as const;
 
 export const UNCLASSIFIED_LABEL = 'Uncategorized';

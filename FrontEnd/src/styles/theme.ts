@@ -102,11 +102,11 @@ const darkColors: Palette = {
 // so changing "Use soon" from orange to yellow is a one-line edit.
 //   rowBackground: the card behind the item   metaText: "Expiring in 2 days" under the name
 const lightStatusColors = {
-  safe: { border: '#22A559', rowBackground: '#FFFFFF', badgeBackground: '#DCFCE7', badgeText: '#15803D', metaText: '#15803D', dot: '#22A559' },
-  useSoon: { border: '#F59E0B', rowBackground: '#FFFFFF', badgeBackground: '#FEF3C7', badgeText: '#B45309', metaText: '#B45309', dot: '#F59E0B' },
-  urgent: { border: '#DC2626', rowBackground: '#FFFFFF', badgeBackground: '#FEE2E2', badgeText: '#B91C1C', metaText: '#B91C1C', dot: '#DC2626' },
+  safe: { border: '#22A559', rowBackground: '#F7FFFA', badgeBackground: '#DCFCE7', badgeText: '#15803D', metaText: '#15803D', dot: '#22A559' },
+  useSoon: { border: '#F59E0B', rowBackground: '#FFFAF5', badgeBackground: '#FEF3C7', badgeText: '#B45309', metaText: '#B45309', dot: '#F59E0B' },
+  urgent: { border: '#DC2626', rowBackground: '#FFF6F6', badgeBackground: '#FEE2E2', badgeText: '#B91C1C', metaText: '#B91C1C', dot: '#DC2626' },
   // Fresh produce with no printed date: a plain gray card, no badge.
-  none: { border: '#D1D5DB', rowBackground: '#FFFFFF', badgeBackground: '#F3F4F6', badgeText: '#6B7280', metaText: '#5F6368', dot: '#9CA3AF' },
+  none: { border: '#D1D5DB', rowBackground: '#FFFFFF', badgeBackground: '#DADADA', badgeText: '#6B7280', metaText: '#5F6368', dot: '#9CA3AF' },
 };
 
 type StatusPalette = typeof lightStatusColors;

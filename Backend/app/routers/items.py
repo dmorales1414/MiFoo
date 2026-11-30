@@ -7,6 +7,7 @@ from supabase import Client
 from app.api_deps import get_current_user_id
 from app.db.client import get_supabase
 from app.db.retry import run
+from app.services import moderation
 from app.schemas.item import Item, ItemCreate, ItemUpdate, RemoveRequest, RemoveResult
 
 router = APIRouter(prefix="/items", tags=["items"])
@@ -17,6 +18,13 @@ router = APIRouter(prefix="/items", tags=["items"])
 
 def _db_error(exc: APIError) -> HTTPException:
     return HTTPException(status_code=400, detail=f"Database rejected the request: {exc.message}")
+
+
+def _check_item_text(name: str | None, classification: str | None) -> None:
+    """No profanity in the name or the kind of food, and the name must look like a food."""
+    moderation.require_clean(food_name=name, food_type=classification)
+    if name:
+        moderation.require_food("item", [name])
 
 
 @router.get("", response_model=list[Item], response_model_by_alias=True)
@@ -42,6 +50,7 @@ def get_item(item_id: UUID, user_id: UUID = Depends(get_current_user_id), db: Cl
 
 @router.post("", response_model=Item, response_model_by_alias=True, status_code=201)
 def create_item(body: ItemCreate, user_id: UUID = Depends(get_current_user_id), db: Client = Depends(get_supabase)):
+    _check_item_text(body.item_name, body.classification)
     row = body.model_dump(mode="json")  # snake_case keys, dates as ISO strings
     row["user_id"] = str(user_id)
     try:
@@ -56,6 +65,7 @@ def update_item(item_id: UUID, body: ItemUpdate, user_id: UUID = Depends(get_cur
     changes = body.model_dump(mode="json", exclude_unset=True)
     if not changes:
         raise HTTPException(status_code=400, detail="No fields to update.")
+    _check_item_text(changes.get("item_name"), changes.get("classification"))
     try:
         res = db.table("items").update(changes).eq("id", str(item_id)).eq("user_id", str(user_id)).execute()
     except APIError as exc:
