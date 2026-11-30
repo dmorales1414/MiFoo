@@ -39,6 +39,8 @@ export interface RecipeSummary {
   isSaved: boolean; // you saved this shared meal (only for meals that are not yours)
   authorName: string | null; // who made it; null when it is yours
   saveCount: number; // how many people saved your shared meal (only filled for your own)
+  updatedAt: string | null; // last time the owner edited it (text, steps, overview or photo)
+  hasUpdate: boolean; // a meal you saved that its owner changed since you last opened it
 }
 
 export interface Recipe extends RecipeSummary {

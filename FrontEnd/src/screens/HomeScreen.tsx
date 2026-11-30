@@ -12,7 +12,7 @@ import { applyItemFilters, DEFAULT_ITEM_FILTERS } from '../features/items/filter
 import { LOCATION_TABS, type LocationFilter } from '../features/items/locations';
 import { useItems } from '../hooks/useItems';
 import { useRecipes } from '../hooks/useRecipes';
-import { useNotificationOptIn, useReminderSync } from '../hooks/useReminderSync';
+import { useMealUpdateNotifications, useNotificationOptIn, useReminderSync } from '../hooks/useReminderSync';
 import { fetchSuggestedRecipes } from '../services/api';
 import { loadSeenAlerts, saveSeenAlerts } from '../services/seenAlerts';
 import { alertSignature, buildAlerts, NotificationsPopover } from '../components/NotificationsPopover';
@@ -34,7 +34,7 @@ export default function HomeScreen() {
   // Items come from the FastAPI backend (falls back to sample data if it is unreachable).
   const { items, loaded, usingSample, offlineReason, refresh } = useItems();
   // Meals for the carousel: best suggestion first (uses food that is about to expire).
-  const { recipes, refresh: refreshRecipes } = useRecipes();
+  const { recipes, loaded: recipesLoaded, error: recipesError, refresh: refreshRecipes } = useRecipes();
   // Reload every time Home is shown, so an item added, edited or removed elsewhere shows up.
   useFocusEffect(
     useCallback(() => {
@@ -44,6 +44,7 @@ export default function HomeScreen() {
   );
   useReminderSync(items, loaded, usingSample);
   useNotificationOptIn(items.length, loaded, usingSample);
+  useMealUpdateNotifications(recipes, recipesLoaded, recipesError !== null);
 
   // Shared meals by other people that fit your pantry (not saved yet). Best effort: if it
   // fails the carousel simply shows your own meals.
@@ -91,9 +92,10 @@ export default function HomeScreen() {
   const shown = inLocation.slice(0, HOME_ITEM_LIMIT);
   const hiddenCount = inLocation.length - shown.length;
 
-  // The bell lists food that is expired or about to expire. Its red dot shows only for alerts
-  // the person has not looked at yet, and goes away once they open the pop-up.
-  const alerts = useMemo(() => buildAlerts(items), [items]);
+  // The bell lists food that is expired or about to expire, and saved meals whose owner changed
+  // them. Its red dot shows only for alerts the person has not looked at yet, and goes away once
+  // they open the pop-up. A meal leaves the list once it is opened (see RecipeDetailScreen).
+  const alerts = useMemo(() => buildAlerts(items, recipes), [items, recipes]);
   const signature = useMemo(() => alertSignature(alerts), [alerts]);
   const [bellOpen, setBellOpen] = useState(false);
   const [seen, setSeen] = useState<string | null | undefined>(undefined); // undefined = still loading
@@ -196,6 +198,10 @@ export default function HomeScreen() {
           onOpenItem={(item) => {
             setBellOpen(false);
             openItem(item);
+          }}
+          onOpenMeal={(recipe) => {
+            setBellOpen(false);
+            router.push({ pathname: '/recipe/[id]', params: { id: recipe.id } });
           }}
           onOpenPantry={() => {
             setBellOpen(false);

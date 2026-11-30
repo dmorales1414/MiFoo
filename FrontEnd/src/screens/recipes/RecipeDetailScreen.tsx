@@ -21,7 +21,7 @@ import { RecipeHeader } from '../../components/recipes/RecipeHeader';
 import { formatQuantity } from '../../features/recipes/quantity';
 import { saveRecipe } from '../../features/recipes/saveRecipe';
 import { useRecipeForm } from '../../features/recipes/useRecipeForm';
-import { cookRecipe, deleteRecipe, fetchRecipe, saveSharedRecipe, shareRecipe, unsaveSharedRecipe, unshareRecipe } from '../../services/api';
+import { cookRecipe, deleteRecipe, fetchRecipe, markRecipeSeen, saveSharedRecipe, shareRecipe, unsaveSharedRecipe, unshareRecipe } from '../../services/api';
 import { ApiError } from '../../services/api';
 import { styles as form } from '../../styles/recipes/recipeForm.styles';
 import { styles } from '../../styles/recipes/meals.styles';
@@ -49,8 +49,11 @@ export default function RecipeDetailScreen() {
 
   const load = useCallback(async () => {
     try {
-      setRecipe(await fetchRecipe(id));
+      const loaded = await fetchRecipe(id);
+      setRecipe(loaded);
       setError(null);
+      // Opening a saved meal that changed clears its "updated" notification. Best effort.
+      if (loaded.hasUpdate) markRecipeSeen(id).catch(() => {});
     } catch (e) {
       setError(e instanceof ApiError && e.status === 404 ? 'This meal is no longer available. Its owner may have unshared or deleted it.' : e instanceof Error ? e.message : 'Could not load this meal.');
     }

@@ -196,6 +196,11 @@ export function unsaveSharedRecipe(id: string): Promise<void> {
   return request<void>(`/recipes/${encodeURIComponent(id)}/save`, { method: 'DELETE' });
 }
 
+// You opened a meal you saved: its "updated" notification goes away until the owner edits it again.
+export function markRecipeSeen(id: string): Promise<void> {
+  return request<void>(`/recipes/${encodeURIComponent(id)}/seen`, { method: 'POST' });
+}
+
 export function fetchRecipe(id: string): Promise<Recipe> {
   return request<Recipe>(`/recipes/${encodeURIComponent(id)}`);
 }

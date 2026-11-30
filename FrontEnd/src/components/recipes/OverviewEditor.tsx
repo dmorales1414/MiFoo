@@ -1,11 +1,12 @@
 'use no memo'; // see FRONTEND.md section 14
 import { Ionicons } from '@expo/vector-icons';
 import { useState } from 'react';
-import { Pressable, Text, TextInput, View } from 'react-native';
+import { Platform, Pressable, Text, TextInput, View } from 'react-native';
 
 import {
   MAX_SERVINGS_LENGTH,
   parseCalories,
+  parseServings,
   parseTime,
   TIME_UNITS,
   type TimeDraft,
@@ -52,6 +53,7 @@ export function OverviewEditor({ form }: { form: RecipeForm }) {
   };
 
   const badCalories = !parseCalories(form.calories).ok;
+  const servingsError = parseServings(form.servings).error;
   const current = picking === 'prep' ? form.prep : form.cook;
 
   return (
@@ -63,15 +65,20 @@ export function OverviewEditor({ form }: { form: RecipeForm }) {
         <Text style={styles.overviewLabel}>Total Servings</Text>
         <View style={styles.overviewRow}>
           <TextInput
-            style={[styles.overviewInput, { minWidth: 96 }]}
+            style={[styles.overviewInput, { minWidth: 96 }, servingsError !== null && styles.overviewInputError]}
             value={form.servings}
             onChangeText={form.setServings}
             placeholder="4 or 5 - 8"
             placeholderTextColor={colors.textPlaceholder}
+            // Digits plus "-": iOS has a keyboard for that; Android's phone pad has both.
+            keyboardType={Platform.OS === 'ios' ? 'numbers-and-punctuation' : 'phone-pad'}
+            autoCorrect={false}
             maxLength={MAX_SERVINGS_LENGTH}
             accessibilityLabel="Total servings"
+            accessibilityHint={servingsError ?? 'A number like 4, or a range like 5 - 8'}
           />
         </View>
+        {servingsError ? <Text style={[styles.overviewHint, { color: colors.danger }]}>{servingsError}</Text> : null}
       </View>
 
       <View style={styles.overviewGroup}>

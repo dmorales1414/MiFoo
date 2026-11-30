@@ -37,6 +37,20 @@ def _today():
     return datetime.now(timezone.utc).date()
 
 
+def _now() -> str:
+    return datetime.now(timezone.utc).isoformat()
+
+
+def _ts(value) -> Optional[datetime]:
+    """A timestamp from the database (text or datetime), or None if missing / unreadable."""
+    if isinstance(value, datetime):
+        return value
+    try:
+        return datetime.fromisoformat(str(value)) if value else None
+    except ValueError:
+        return None
+
+
 # ---- loading ------------------------------------------------------------------------------
 def _own_recipe(db: Client, user_id: UUID, recipe_id: UUID) -> dict:
     rows = db.table("recipes").select("*").eq("id", str(recipe_id)).eq("user_id", str(user_id)).limit(1).execute().data
@@ -76,7 +90,8 @@ def _author_names(db: Client, user_ids: set[str]) -> dict[str, str]:
 
 def _annotate_all(db: Client, viewer: UUID, recipes: list[dict]) -> list[dict]:
     """Summaries for these recipes, seen from the viewer's pantry, with the sharing fields filled in:
-    who made it, whether the viewer saved it, and (for the viewer's own shared meals) how many saved it."""
+    who made it, whether the viewer saved it (and if it changed since they last looked), and
+    (for the viewer's own shared meals) how many saved it."""
     if not recipes:
         return []
     ids = [str(r["id"]) for r in recipes]
@@ -84,8 +99,10 @@ def _annotate_all(db: Client, viewer: UUID, recipes: list[dict]) -> list[dict]:
     items = _pantry_items(db, viewer)
     today = _today()
 
+    # recipe id -> when the viewer last looked at that saved meal
     saved_by_me = {
-        str(r["recipe_id"]) for r in db.table("saved_recipes").select("*").eq("user_id", str(viewer)).execute().data
+        str(r["recipe_id"]): _ts(r.get("seen_at") or r.get("saved_at"))
+        for r in db.table("saved_recipes").select("*").eq("user_id", str(viewer)).execute().data
     }
     my_shared = [str(r["id"]) for r in recipes if str(r["user_id"]) == str(viewer) and r.get("is_shared")]
     save_counts: dict[str, int] = {}
@@ -103,6 +120,9 @@ def _annotate_all(db: Client, viewer: UUID, recipes: list[dict]) -> list[dict]:
         summary["is_saved"] = (not mine) and rid in saved_by_me
         summary["author_name"] = None if mine else names.get(str(recipe["user_id"]), "MiFoo user")
         summary["save_count"] = save_counts.get(rid, 0) if mine else 0
+        summary["updated_at"] = recipe.get("updated_at")
+        updated, seen = _ts(recipe.get("updated_at")), saved_by_me.get(rid)
+        summary["has_update"] = bool(summary["is_saved"] and updated and seen and updated > seen)
         out.append(summary)
     return out
 
@@ -229,7 +249,7 @@ def replace_recipe(
                 "title": body.title,
                 "steps": body.steps,
                 **_overview(body),
-                "updated_at": datetime.now(timezone.utc).isoformat(),
+                "updated_at": _now(),
             }
         ).eq("id", str(recipe_id)).eq("user_id", str(user_id)).execute().data[0]
     except APIError as exc:
@@ -292,10 +312,20 @@ def save_recipe(recipe_id: UUID, user_id: UUID = Depends(get_current_user_id), d
     already = db.table("saved_recipes").select("*").eq("user_id", str(user_id)).eq("recipe_id", str(recipe_id)).execute().data
     if not already:
         try:
-            db.table("saved_recipes").insert({"user_id": str(user_id), "recipe_id": str(recipe_id)}).execute()
+            db.table("saved_recipes").insert(
+                {"user_id": str(user_id), "recipe_id": str(recipe_id), "seen_at": _now()}
+            ).execute()
         except APIError as exc:
             raise _db_error(exc)
     return _detail(db, user_id, recipe)
+
+
+@router.post("/{recipe_id}/seen", status_code=204)
+def mark_seen(recipe_id: UUID, user_id: UUID = Depends(get_current_user_id), db: Client = Depends(get_supabase)):
+    """You looked at a meal you saved: its "updated" notification goes away until the owner edits it again.
+    Does nothing for meals you have not saved."""
+    db.table("saved_recipes").update({"seen_at": _now()}).eq("user_id", str(user_id)).eq("recipe_id", str(recipe_id)).execute()
+    return Response(status_code=204)
 
 
 @router.delete("/{recipe_id}/save", status_code=204)
@@ -324,7 +354,8 @@ def set_photo(
             status_code=502,
             detail="Could not store the photo. Did you run backend/sql/schema.sql? It creates the recipe-photos bucket.",
         )
-    updated = db.table("recipes").update({"image_url": url}).eq("id", str(recipe_id)).eq("user_id", str(user_id)).execute().data[0]
+    # A new photo counts as a change, so people who saved the meal hear about it.
+    updated = db.table("recipes").update({"image_url": url, "updated_at": _now()}).eq("id", str(recipe_id)).eq("user_id", str(user_id)).execute().data[0]
     _remove_photo_file(db, old_url)
     return _detail(db, user_id, updated)
 
@@ -332,7 +363,7 @@ def set_photo(
 @router.delete("/{recipe_id}/photo", response_model=RecipeDetail, response_model_by_alias=True)
 def remove_photo(recipe_id: UUID, user_id: UUID = Depends(get_current_user_id), db: Client = Depends(get_supabase)):
     old_url = _own_recipe(db, user_id, recipe_id).get("image_url")
-    updated = db.table("recipes").update({"image_url": None}).eq("id", str(recipe_id)).eq("user_id", str(user_id)).execute().data[0]
+    updated = db.table("recipes").update({"image_url": None, "updated_at": _now()}).eq("id", str(recipe_id)).eq("user_id", str(user_id)).execute().data[0]
     _remove_photo_file(db, old_url)
     return _detail(db, user_id, updated)
 

@@ -1,10 +1,11 @@
 'use no memo'; // see FRONTEND.md section 14: keeps Light / Dark changes from being skipped by React Compiler
-import { Stack } from 'expo-router';
+import { router, Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { Fragment, useEffect } from 'react';
 
 import { AuthProvider, useAuth } from '../features/auth/AuthContext';
+import { listenForNotificationTaps } from '../services/notifications';
 import { ThemeProvider, useTheme } from '../features/theme/ThemeContext';
 import { colors } from '../styles/theme';
 
@@ -24,6 +25,21 @@ function Routes() {
   useEffect(() => {
     if (ready) SplashScreen.hideAsync().catch(() => {});
   }, [ready]);
+
+  // Tapping a phone notification: a saved-meal update opens that meal (or Meals, when several
+  // were announced together); an expiration reminder opens the Pantry.
+  useEffect(() => {
+    if (!ready || !signedIn) return;
+    return listenForNotificationTaps((data) => {
+      if (data.kind === 'mealUpdate' && data.recipeId) {
+        router.push({ pathname: '/recipe/[id]', params: { id: data.recipeId } });
+      } else if (data.kind === 'mealUpdate') {
+        router.replace('/meals');
+      } else {
+        router.replace('/pantry');
+      }
+    });
+  }, [ready, signedIn]);
 
   if (!ready) return null;
 

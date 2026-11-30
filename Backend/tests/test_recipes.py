@@ -200,6 +200,23 @@ def test_overview_is_saved_and_optional(world):
     assert again["prepMinutes"] is None and again["servings"] is None
 
 
+@pytest.mark.parametrize(
+    "typed, stored",
+    [("4", "4"), ("5-8", "5 - 8"), ("5 -8", "5 - 8"), ("05 - 08", "5 - 8"), ("5 – 8", "5 - 8"), ("6 - 6", "6"), ("999", "999")],
+)
+def test_servings_are_tidied(world, typed, stored):
+    c, _, h = world
+    r = c.post("/recipes", headers=h, json={**PASTA, "servings": typed})
+    assert r.status_code == 201, r.text
+    assert r.json()["servings"] == stored
+
+
+@pytest.mark.parametrize("typed", ["four", "4 people", "-4", "0", "0 - 4", "5 -", "5 8", "8 - 5", "1000", "5 - 8 - 10", "4.5"])
+def test_servings_must_be_a_number_or_range(world, typed):
+    c, _, h = world
+    assert c.post("/recipes", headers=h, json={**PASTA, "servings": typed}).status_code == 422
+
+
 @pytest.mark.parametrize("bad", [{"prepMinutes": -1}, {"cookMinutes": 99999}, {"caloriesPerServing": -5}, {"servings": "x" * 21}])
 def test_overview_limits(world, bad):
     c, _, h = world
@@ -293,6 +310,26 @@ def test_save_adds_a_reference_to_your_meals(two):
     assert c.delete(f"/recipes/{rid}/save", headers=other).status_code == 204
     assert c.get("/recipes", headers=other).json() == []
     assert c.get(f"/recipes/{rid}", headers=h).json()["saveCount"] == 0
+
+
+def test_saved_meal_shows_an_update_until_the_saver_opens_it(two):
+    c, _, h, other = two
+    rid = make_shared(c, h)
+    c.post(f"/recipes/{rid}/save", headers=other)
+    assert c.get("/recipes", headers=other).json()[0]["hasUpdate"] is False
+
+    assert c.put(f"/recipes/{rid}", headers=h, json={**PASTA, "title": "Garlic Pasta v2"}).status_code == 200
+    mine = c.get("/recipes", headers=other).json()[0]
+    assert mine["hasUpdate"] is True and mine["title"] == "Garlic Pasta v2" and mine["updatedAt"]
+    assert c.get("/recipes", headers=h).json()[0]["hasUpdate"] is False  # never for the owner
+
+    assert c.post(f"/recipes/{rid}/seen", headers=other).status_code == 204
+    assert c.get("/recipes", headers=other).json()[0]["hasUpdate"] is False
+
+    # a new photo is a change too
+    png = base64.b64encode(b"\x89PNG fake bytes").decode()
+    assert c.put(f"/recipes/{rid}/photo", headers=h, json={"imageBase64": png, "contentType": "image/png"}).status_code == 200
+    assert c.get("/recipes", headers=other).json()[0]["hasUpdate"] is True
 
 
 def test_cannot_save_your_own_or_an_unshared_meal(two):

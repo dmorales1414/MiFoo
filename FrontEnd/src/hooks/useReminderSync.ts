@@ -2,8 +2,9 @@ import { useEffect, useRef } from 'react';
 import { Alert, Linking } from 'react-native';
 
 import { useAuth } from '../features/auth/AuthContext';
-import { requestNotificationPermission, syncExpiryReminders } from '../services/notifications';
+import { notifyMealUpdates, requestNotificationPermission, syncExpiryReminders } from '../services/notifications';
 import type { Item } from '../types/item';
+import type { RecipeSummary } from '../types/recipe';
 
 // Keeps the expiration reminders in step with what is stored. Runs after every load, add and
 // remove (the list changes), and when the Push Notifications switch changes.
@@ -16,6 +17,18 @@ export function useReminderSync(items: Item[], loaded: boolean, usingSample: boo
     // null = never asked, which counts as off. The opt-in question is in useNotificationOptIn.
     syncExpiryReminders(items, pushEnabled === true);
   }, [items, loaded, usingSample, pushEnabled]);
+}
+
+// Shows a phone notification when a shared meal the person saved was changed by its owner
+// (once per change). Uses the same Push Notifications switch as the expiration reminders.
+// Waits for a good load of the meal list: a failed or unfinished load would look like "no updates".
+export function useMealUpdateNotifications(recipes: RecipeSummary[], loaded: boolean, failed: boolean) {
+  const { me } = useAuth();
+  const pushEnabled = me?.pushNotificationsEnabled;
+  useEffect(() => {
+    if (!loaded || failed || pushEnabled === undefined) return;
+    notifyMealUpdates(recipes, pushEnabled === true);
+  }, [recipes, loaded, failed, pushEnabled]);
 }
 
 // Reminders are opt-in. After the person has stored some food (so not while signing up), ask ONCE.

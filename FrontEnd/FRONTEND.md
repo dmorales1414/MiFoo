@@ -512,8 +512,14 @@ The large "Meals" and "Pantry" titles were removed.
 
 ## 16. Bell pop-up and opt-in reminders (added Nov 29)
 
-**Bell.** Tapping the bell on Home opens a pop-up (same style as the + menu) listing food that is expired or about to expire (`components/NotificationsPopover.tsx`, same rule as the reminders: Urgent and Use soon). Tap a row to open the item; "Open Pantry" goes to the Pantry. The red dot shows only for alerts you have not seen: opening the pop-up stores a signature of the current alerts (`services/seenAlerts.ts`), and the dot returns only when the set changes. Meals do not create alerts yet.
+**Bell.** Tapping the bell on Home opens a pop-up (same style as the + menu) listing food that is expired or about to expire (`components/NotificationsPopover.tsx`, same rule as the reminders: Urgent and Use soon). Tap a row to open the item; "Open Pantry" goes to the Pantry. The red dot shows only for alerts you have not seen: opening the pop-up stores a signature of the current alerts (`services/seenAlerts.ts`), and the dot returns only when the set changes. Saved meals that were updated are listed too (below).
 
 **Reminders are opt-in.** New accounts have `push_notifications_enabled = NULL` (never asked), which counts as off. After the person has added some food, Home asks once ("Get expiration reminders?"). Turn on shows the phone permission pop-up; Not now is saved as off, so there is no nagging. The Profile switch can change it any time. If an old database still has the column default `true`, run the new lines at the bottom of the `profile_private` section of `schema.sql`.
 
 The "Send a test notification" button was removed from Profile (and `sendTestNotification` from `services/notifications.ts`).
+
+**Saved meal updates.** When the owner of a shared meal you saved changes it (title, ingredients, steps, overview or photo), you are told:
+- Server: `saved_recipes.seen_at` is when you last opened that saved meal (run the new line in `schema.sql`). A meal's `hasUpdate` is true when its `updated_at` is later. Opening the meal calls `POST /recipes/{id}/seen` (`markRecipeSeen`), which clears it. Never set for your own meals.
+- Bell: those meals are listed under the food alerts (blue rows, "Updated by …"); tap one to open it. A meal changed again counts as new for the red dot.
+- Phone: `notifyMealUpdates` in `services/notifications.ts` (run by `useMealUpdateNotifications` on Home) shows a notification right away, once per change (remembered in `seenAlerts.ts`), on its own Android channel "Saved meal updates". It follows the same Push Notifications switch and never asks for permission by itself. More than 3 at once become one summary notification. Tapping opens the meal (`listenForNotificationTaps` in `app/_layout.tsx`); tapping an expiration reminder opens the Pantry.
+- Limit: with no push server, a change is noticed when the app loads your meals (opening Home), not while the app is closed. Real push (see section 12, "Later") would fix that.

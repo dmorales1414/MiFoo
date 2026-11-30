@@ -29,7 +29,7 @@ export function RecipeForm({ form, submitLabel, onSubmit, busy, error, footerExt
       : form.badAmounts > 0
         ? 'Check the amounts: use numbers like 2, 0.5 or 1/2.'
         : form.badOverview > 0
-          ? 'Check the overview: times and calories must be plain numbers.'
+          ? 'Check the overview: times and calories must be plain numbers, servings like 4 or 5 - 8.'
           : 'Ready to save to Meals.';
 
   return (

@@ -2,7 +2,7 @@ import { useCallback, useMemo, useRef, useState } from 'react';
 
 import type { PickedPhoto } from '../../services/photoPicker';
 import type { Recipe, RecipeInput } from '../../types/recipe';
-import { parseCalories, parseTime, timeToDraft, type TimeDraft } from './overview';
+import { cleanServingsInput, parseCalories, parseServings, parseTime, timeToDraft, type TimeDraft } from './overview';
 import { parseQuantity, quantityToText } from './quantity';
 
 export interface IngredientDraft {
@@ -51,7 +51,10 @@ export function useRecipeForm(initial?: Recipe) {
   // Overview (all optional)
   const [prep, setPrep] = useState<TimeDraft>(() => timeToDraft(initial?.prepMinutes));
   const [cook, setCook] = useState<TimeDraft>(() => timeToDraft(initial?.cookMinutes));
-  const [servings, setServings] = useState(initial?.servings ?? '');
+  // Meals saved before servings were checked may hold text like "about 4": keep only the numbers,
+  // so editing such a meal is not blocked by a field the person did not touch.
+  const [servings, setServingsRaw] = useState(() => cleanServingsInput(initial?.servings ?? '').trim());
+  const setServings = useCallback((text: string) => setServingsRaw(cleanServingsInput(text)), []);
   const [calories, setCalories] = useState(initial?.caloriesPerServing != null ? String(initial.caloriesPerServing) : '');
   const [photo, setPhoto] = useState<PhotoState>(
     initial?.imageUrl ? { kind: 'saved', url: initial.imageUrl } : { kind: 'none' },
@@ -108,7 +111,8 @@ export function useRecipeForm(initial?: Recipe) {
   const prepParsed = parseTime(prep);
   const cookParsed = parseTime(cook);
   const caloriesParsed = parseCalories(calories);
-  const badOverview = [prepParsed.ok, cookParsed.ok, caloriesParsed.ok].filter((ok) => !ok).length;
+  const servingsParsed = parseServings(servings);
+  const badOverview = [prepParsed.ok, cookParsed.ok, servingsParsed.ok, caloriesParsed.ok].filter((ok) => !ok).length;
 
   const canSubmit = missing.length === 0 && badAmounts === 0 && badOverview === 0;
 
@@ -125,7 +129,7 @@ export function useRecipeForm(initial?: Recipe) {
       steps: finalSteps.map((s) => s.slice(0, MAX_STEP_LENGTH)),
       prepMinutes: prepParsed.minutes,
       cookMinutes: cookParsed.minutes,
-      servings: servings.trim().replace(/\s+/g, ' ') || null,
+      servings: servingsParsed.value,
       caloriesPerServing: caloriesParsed.value,
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps

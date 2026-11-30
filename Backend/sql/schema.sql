@@ -120,6 +120,11 @@ create table if not exists public.saved_recipes (
 );
 create index if not exists saved_recipes_recipe_idx on public.saved_recipes (recipe_id);
 
+-- When the saver last looked at the saved meal. If the owner edits the meal after this
+-- (recipes.updated_at is later), the saver gets a "this meal was updated" notification.
+-- Existing rows start at now(), so nothing old shows up as new.
+alter table public.saved_recipes add column if not exists seen_at timestamptz not null default now();
+
 -- Recipe photos. Public bucket (the app shows them with a plain image URL); file names
 -- contain the user id and a random part. Only the backend uploads, with the secret key.
 insert into storage.buckets (id, name, public)

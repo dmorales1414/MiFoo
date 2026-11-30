@@ -1,5 +1,6 @@
 import base64
 import binascii
+import re
 from datetime import datetime
 from typing import Literal, Optional
 from uuid import UUID
@@ -9,6 +10,7 @@ from pydantic import Field, field_validator
 from app.schemas.base import CamelModel
 
 MAX_PHOTO_BYTES = 5 * 1024 * 1024
+MAX_SERVINGS = 999
 
 
 def _clean(value):
@@ -54,8 +56,21 @@ class RecipeIn(CamelModel):
 
     @field_validator("servings")
     @classmethod
-    def empty_servings_is_none(cls, v):
-        return v or None
+    def servings_number_or_range(cls, v):
+        """One number ("4") or a range ("5 - 8"), each 1 to 999, smaller first. Stored as "5 - 8".
+        Same rule as parseServings in the app (features/recipes/overview.ts)."""
+        if not v:
+            return None
+        text = re.sub("[‐-―−﹘﹣－]", "-", v)  # long dashes, minus sign
+        m = re.fullmatch(r"(\d+) ?- ?(\d+)|(\d+)", text, re.ASCII)  # plain 0-9 only, like the app
+        if not m:
+            raise ValueError('servings must be a number like 4 or a range like 5 - 8')
+        low, high = (int(m[1]), int(m[2])) if m[1] else (int(m[3]), int(m[3]))
+        if not (1 <= low <= MAX_SERVINGS and 1 <= high <= MAX_SERVINGS):
+            raise ValueError(f"servings must be between 1 and {MAX_SERVINGS}")
+        if high < low:
+            raise ValueError("put the smaller number first, like 5 - 8")
+        return str(low) if low == high else f"{low} - {high}"
 
     @field_validator("steps", mode="before")
     @classmethod
@@ -140,6 +155,8 @@ class RecipeSummary(CamelModel):
     is_saved: bool = False  # you saved this shared meal to your list (only for meals that are not yours)
     author_name: Optional[str] = None  # who made it; null when it is yours
     save_count: int = 0  # how many other people saved your shared meal (only filled for your own)
+    updated_at: Optional[datetime] = None  # last time the owner edited it (text, steps, overview or photo)
+    has_update: bool = False  # a meal you saved that the owner changed since you last opened it
 
 
 class RecipeDetail(RecipeSummary):

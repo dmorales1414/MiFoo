@@ -5,24 +5,36 @@ import { Pressable, ScrollView, Text, View } from 'react-native';
 import { styles } from '../styles/notificationsPopover.styles';
 import { colors, statusColors } from '../styles/theme';
 import type { Item } from '../types/item';
+import type { RecipeSummary } from '../types/recipe';
 import { getItemDisplay } from '../utils/expiry';
 import { LOCATION_LABELS } from '../features/items/locations';
 
-export interface Alert {
+// Food that is expired or about to expire.
+export interface ItemAlert {
+  kind: 'item';
   item: Item;
   subtitle: string;
   status: 'urgent' | 'useSoon';
   expired: boolean;
 }
 
-// What the bell lists: the same things the reminders are about. Expired and urgent items first,
-// then "use soon". (Meals do not create alerts yet.)
-export function buildAlerts(items: Item[]): Alert[] {
-  const out: (Alert & { urgency: number })[] = [];
+// A shared meal the person saved, which its owner changed since they last opened it.
+export interface MealAlert {
+  kind: 'meal';
+  recipe: RecipeSummary;
+}
+
+export type Alert = ItemAlert | MealAlert;
+
+// What the bell lists: the same things the phone notifications are about. Expired and urgent
+// items first, then "use soon", then saved meals that were updated (newest change first).
+export function buildAlerts(items: Item[], recipes: RecipeSummary[] = []): Alert[] {
+  const food: (ItemAlert & { urgency: number })[] = [];
   for (const item of items) {
     const d = getItemDisplay(item);
     if (d.status !== 'urgent' && d.status !== 'useSoon') continue;
-    out.push({
+    food.push({
+      kind: 'item',
       item,
       subtitle: d.subtitle,
       status: d.status,
@@ -30,26 +42,40 @@ export function buildAlerts(items: Item[]): Alert[] {
       urgency: d.urgency,
     });
   }
-  return out.sort((a, b) => a.urgency - b.urgency || a.item.itemName.localeCompare(b.item.itemName));
+  food.sort((a, b) => a.urgency - b.urgency || a.item.itemName.localeCompare(b.item.itemName));
+
+  const meals: MealAlert[] = recipes
+    .filter((r) => r.hasUpdate)
+    .sort((a, b) => (b.updatedAt ?? '').localeCompare(a.updatedAt ?? ''))
+    .map((recipe) => ({ kind: 'meal', recipe }));
+
+  return [...food, ...meals];
 }
 
 // Changes when the set of alerts changes. Compared with what was last seen to decide the red dot.
+// A meal that is changed again counts as new (its updatedAt is part of it).
 export function alertSignature(alerts: Alert[]): string {
-  return alerts.map((a) => `${a.item.id}:${a.status}`).sort().join('|');
+  return alerts
+    .map((a) => (a.kind === 'item' ? `${a.item.id}:${a.status}` : `meal:${a.recipe.id}:${a.recipe.updatedAt ?? ''}`))
+    .sort()
+    .join('|');
 }
 
-// The pop-up under the bell (same look as the + menu): food that is expired or about to expire.
+// The pop-up under the bell (same look as the + menu): food that is expired or about to expire,
+// and saved meals that were updated.
 export function NotificationsPopover({
   alerts,
   top,
   onClose,
   onOpenItem,
+  onOpenMeal,
   onOpenPantry,
 }: {
   alerts: Alert[];
   top: number; // distance from the top of the screen
   onClose: () => void;
   onOpenItem: (item: Item) => void;
+  onOpenMeal: (recipe: RecipeSummary) => void;
   onOpenPantry: () => void;
 }) {
   return (
@@ -70,37 +96,17 @@ export function NotificationsPopover({
             <View style={styles.empty}>
               <Ionicons name="checkmark-circle-outline" size={34} color={statusColors.safe.dot} />
               <Text style={styles.emptyTitle}>You're all caught up</Text>
-              <Text style={styles.emptyText}>Nothing is expired or about to expire.</Text>
+              <Text style={styles.emptyText}>Nothing is expiring and no saved meals were updated.</Text>
             </View>
           ) : (
             <ScrollView style={styles.list} contentContainerStyle={{ gap: 8 }} showsVerticalScrollIndicator={false}>
-              {alerts.map((a) => {
-                const palette = statusColors[a.status];
-                return (
-                  <Pressable
-                    key={a.item.id}
-                    style={[styles.row, { backgroundColor: palette.rowBackground, borderColor: palette.border }]}
-                    onPress={() => onOpenItem(a.item)}
-                    accessibilityRole="button"
-                    accessibilityLabel={`${a.item.itemName}, ${a.subtitle}`}
-                  >
-                    <Ionicons
-                      name={a.expired ? 'alert-circle' : a.status === 'urgent' ? 'warning' : 'time-outline'}
-                      size={22}
-                      color={palette.dot}
-                    />
-                    <View style={styles.rowText}>
-                      <Text style={styles.rowTitle} numberOfLines={1}>
-                        {a.item.itemName}
-                      </Text>
-                      <Text style={[styles.rowSub, { color: palette.metaText }]} numberOfLines={1}>
-                        {a.subtitle} · {LOCATION_LABELS[a.item.location]}
-                      </Text>
-                    </View>
-                    <Ionicons name="chevron-forward" size={18} color={colors.textSecondary} />
-                  </Pressable>
-                );
-              })}
+              {alerts.map((a) =>
+                a.kind === 'item' ? (
+                  <ItemAlertRow key={`item:${a.item.id}`} alert={a} onPress={() => onOpenItem(a.item)} />
+                ) : (
+                  <MealAlertRow key={`meal:${a.recipe.id}`} alert={a} onPress={() => onOpenMeal(a.recipe)} />
+                ),
+              )}
             </ScrollView>
           )}
 
@@ -110,5 +116,55 @@ export function NotificationsPopover({
         </View>
       </View>
     </>
+  );
+}
+
+function ItemAlertRow({ alert: a, onPress }: { alert: ItemAlert; onPress: () => void }) {
+  const palette = statusColors[a.status];
+  return (
+    <Pressable
+      style={[styles.row, { backgroundColor: palette.rowBackground, borderColor: palette.border }]}
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={`${a.item.itemName}, ${a.subtitle}`}
+    >
+      <Ionicons
+        name={a.expired ? 'alert-circle' : a.status === 'urgent' ? 'warning' : 'time-outline'}
+        size={22}
+        color={palette.dot}
+      />
+      <View style={styles.rowText}>
+        <Text style={styles.rowTitle} numberOfLines={1}>
+          {a.item.itemName}
+        </Text>
+        <Text style={[styles.rowSub, { color: palette.metaText }]} numberOfLines={1}>
+          {a.subtitle} · {LOCATION_LABELS[a.item.location]}
+        </Text>
+      </View>
+      <Ionicons name="chevron-forward" size={18} color={colors.textSecondary} />
+    </Pressable>
+  );
+}
+
+function MealAlertRow({ alert: a, onPress }: { alert: MealAlert; onPress: () => void }) {
+  const by = a.recipe.authorName ?? 'Its owner';
+  return (
+    <Pressable
+      style={[styles.row, { backgroundColor: colors.primarySoft, borderColor: colors.primaryText }]}
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={`${a.recipe.title} was updated by ${by}`}
+    >
+      <Ionicons name="restaurant-outline" size={22} color={colors.primaryText} />
+      <View style={styles.rowText}>
+        <Text style={styles.rowTitle} numberOfLines={1}>
+          {a.recipe.title}
+        </Text>
+        <Text style={[styles.rowSub, { color: colors.primaryText }]} numberOfLines={1}>
+          Updated by {by}
+        </Text>
+      </View>
+      <Ionicons name="chevron-forward" size={18} color={colors.textSecondary} />
+    </Pressable>
   );
 }

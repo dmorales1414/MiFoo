@@ -1,7 +1,11 @@
 // Remembers which alerts the person has already looked at in the bell pop-up, so the red dot
 // goes away after they open it and only comes back when something NEW needs attention.
+// Also remembers which shared-meal updates already got a phone notification, so each update
+// is announced once.
 // Same phone storage as the theme choice; if it is missing, the memory copy lasts until the app closes.
-const KEY = 'mifoo.seenAlerts';
+const SEEN_KEY = 'mifoo.seenAlerts';
+const NOTIFIED_KEY = 'mifoo.notifiedMealUpdates';
+const MAX_LENGTH = 1800; // secure-store values are size limited
 
 interface SecureStoreLike {
   getItemAsync(key: string): Promise<string | null>;
@@ -17,22 +21,42 @@ try {
   store = null;
 }
 
-let memory: string | null = null;
+const memory: Record<string, string | null> = {};
 
-export async function loadSeenAlerts(): Promise<string | null> {
-  if (!store) return memory;
+async function load(key: string): Promise<string | null> {
+  const fallback = memory[key] ?? null;
+  if (!store) return fallback;
   try {
-    return (await store.getItemAsync(KEY)) ?? memory;
+    return (await store.getItemAsync(key)) ?? fallback;
   } catch {
-    return memory;
+    return fallback;
   }
 }
 
-export async function saveSeenAlerts(signature: string): Promise<void> {
-  memory = signature;
+async function save(key: string, value: string): Promise<void> {
+  memory[key] = value;
   try {
-    await store?.setItemAsync(KEY, signature.slice(0, 1800)); // secure-store values are size limited
+    await store?.setItemAsync(key, value.slice(0, MAX_LENGTH));
   } catch {
     // memory copy still works for this run
   }
+}
+
+export function loadSeenAlerts(): Promise<string | null> {
+  return load(SEEN_KEY);
+}
+
+export function saveSeenAlerts(signature: string): Promise<void> {
+  return save(SEEN_KEY, signature);
+}
+
+// "recipeId@updatedAt" for every meal update a phone notification was already shown for.
+export async function loadNotifiedMealUpdates(): Promise<Set<string>> {
+  const raw = await load(NOTIFIED_KEY);
+  return new Set(raw ? raw.split('|').filter(Boolean) : []);
+}
+
+// Only the updates that are still pending are kept, so the list stays short.
+export function saveNotifiedMealUpdates(keys: Iterable<string>): Promise<void> {
+  return save(NOTIFIED_KEY, [...keys].join('|'));
 }
