@@ -7,6 +7,7 @@ import { styles } from '../../styles/recipes/recipeForm.styles';
 import { colors, spacing } from '../../styles/theme';
 import { PrimaryButton } from '../Buttons';
 import { IngredientsEditor } from './IngredientsEditor';
+import { OverviewEditor } from './OverviewEditor';
 import { PhotoPicker } from './PhotoPicker';
 import { StepsEditor } from './StepsEditor';
 
@@ -27,7 +28,9 @@ export function RecipeForm({ form, submitLabel, onSubmit, busy, error, footerExt
       ? `Add ${form.missing.join(', ').replace(/, ([^,]*)$/, ' and $1')} to save to Meals.`
       : form.badAmounts > 0
         ? 'Check the amounts: use numbers like 2, 0.5 or 1/2.'
-        : 'Ready to save to Meals.';
+        : form.badOverview > 0
+          ? 'Check the overview: times and calories must be plain numbers.'
+          : 'Ready to save to Meals.';
 
   return (
     <View style={{ gap: spacing.xl }}>
@@ -49,6 +52,13 @@ export function RecipeForm({ form, submitLabel, onSubmit, busy, error, footerExt
             accessibilityLabel="Meal title"
           />
         </View>
+      </View>
+
+      <View style={{ gap: 10 }}>
+        <Text style={styles.sectionLabel}>
+          Overview Details <Text style={styles.sectionHint}>(optional)</Text>
+        </Text>
+        <OverviewEditor form={form} />
       </View>
 
       <View style={{ gap: 10 }}>

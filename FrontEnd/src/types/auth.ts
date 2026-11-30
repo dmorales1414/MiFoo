@@ -18,7 +18,8 @@ export interface Me {
   displayName: string | null;
   avatarUrl: string | null;
   phone: string | null;
-  pushNotificationsEnabled: boolean;
+  // null = the user was never asked. The app asks once, after they have added some food.
+  pushNotificationsEnabled: boolean | null;
   createdAt: string; // ISO date
 }
 

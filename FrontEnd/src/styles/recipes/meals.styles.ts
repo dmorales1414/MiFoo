@@ -154,4 +154,48 @@ export const styles = themedStyles(() => StyleSheet.create({
   },
   stepperButtonDisabled: { opacity: 0.4 },
   stepperValue: { fontSize: 15, fontWeight: '600', color: colors.textPrimary },
+
+  // ---- saved shared meal in Your Meals: green corner with a star, and "Created By" ----
+  thumbWrap: { width: 68, height: 68, borderRadius: radii.md, overflow: 'hidden' },
+  savedCorner: {
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    width: 0,
+    height: 0,
+    borderTopWidth: 32,
+    borderLeftWidth: 32,
+    borderTopColor: colors.savedGreen,
+    borderLeftColor: 'transparent',
+  },
+  savedStar: { position: 'absolute', top: 3, right: 3 },
+  createdBy: { fontSize: 12, fontStyle: 'italic', fontWeight: '400', color: colors.textSecondary },
+
+  // ---- Shared Meals card ----
+  shareCard: { backgroundColor: colors.field, borderRadius: radii.lg, overflow: 'hidden', paddingBottom: spacing.md },
+  shareHero: { width: '100%', height: 132, backgroundColor: colors.placeholderImage },
+  shareHeroEmpty: { alignItems: 'center', justifyContent: 'center' },
+  shareHeroChip: {
+    position: 'absolute',
+    left: spacing.sm,
+    top: 132 - 40,
+    backgroundColor: colors.surface,
+    borderRadius: radii.pill,
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+  },
+  shareTitle: { fontSize: 20, fontWeight: '800', color: colors.textPrimary, textAlign: 'center', marginTop: spacing.sm, paddingHorizontal: spacing.md },
+  shareBy: { fontSize: 13, fontStyle: 'italic', color: colors.textSecondary, textAlign: 'center', marginBottom: spacing.sm },
+  shareDivider: { height: 1, backgroundColor: colors.border, marginHorizontal: spacing.md, marginBottom: spacing.md },
+  shareFooter: { paddingVertical: spacing.lg, alignItems: 'center' },
+
+  // ---- overview grid (2 x 2) ----
+  overviewGrid: { flexDirection: 'row', flexWrap: 'wrap', rowGap: spacing.md },
+  overviewCell: { width: '50%', gap: 2, paddingRight: spacing.sm },
+  overviewCellLabel: { fontSize: 14, color: colors.textPrimary },
+  overviewCellValue: { fontSize: 15, fontWeight: '700', color: colors.textPrimary },
+  overviewCellEmpty: { color: colors.textPlaceholder },
+  overviewCard: { backgroundColor: colors.field, borderRadius: radii.lg, padding: spacing.lg },
+  overviewCardPadded: { paddingHorizontal: spacing.lg },
+  detailBy: { fontSize: 14, fontStyle: 'italic', color: colors.textSecondary },
 }));

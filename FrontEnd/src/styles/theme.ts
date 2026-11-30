@@ -49,6 +49,7 @@ const lightColors = {
   switchThumb: '#FFFFFF',
   swatchLight: '#FFFFFF', // the two squares in Profile > Theme Modes
   swatchDark: '#2B2B2B',
+  savedGreen: '#4CD964', // corner mark on a shared meal you saved
 };
 
 export type Palette = { [K in keyof typeof lightColors]: string };
@@ -94,6 +95,7 @@ const darkColors: Palette = {
   switchThumb: '#FFFFFF',
   swatchLight: '#FFFFFF',
   swatchDark: '#2B2B2B',
+  savedGreen: '#4CD964',
 };
 
 // One entry per expiry status. Borders, badge fills and badge text all come from here,

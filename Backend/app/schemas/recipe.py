@@ -44,8 +44,18 @@ class RecipeIn(CamelModel):
     title: str = Field(min_length=1, max_length=200)
     ingredients: list[IngredientIn] = Field(min_length=1, max_length=60)
     steps: list[str] = Field(min_length=1, max_length=60)
+    # Overview (all optional): shown on the meal and on the Shared Meals cards.
+    prep_minutes: Optional[int] = Field(default=None, ge=0, le=14400)
+    cook_minutes: Optional[int] = Field(default=None, ge=0, le=14400)
+    servings: Optional[str] = Field(default=None, max_length=20)  # text so "5 - 8" works
+    calories_per_serving: Optional[int] = Field(default=None, ge=0, le=10000)
 
-    _clean_title = field_validator("title", mode="before")(_clean)
+    _clean_title = field_validator("title", "servings", mode="before")(_clean)
+
+    @field_validator("servings")
+    @classmethod
+    def empty_servings_is_none(cls, v):
+        return v or None
 
     @field_validator("steps", mode="before")
     @classmethod
@@ -119,6 +129,17 @@ class RecipeSummary(CamelModel):
     can_make_now: bool  # every ingredient is in the pantry
     uses_expiring_soon: list[str] = []  # names of pantry items this recipe would use up
     matched_item_ids: list[UUID] = []  # ids of the stored items its ingredients match (Item Info screen)
+    # Overview (any of these can be missing)
+    prep_minutes: Optional[int] = None
+    cook_minutes: Optional[int] = None
+    servings: Optional[str] = None
+    calories_per_serving: Optional[int] = None
+    # Sharing
+    is_shared: bool = False  # the owner shared it on the Shared Meals tab
+    is_mine: bool = True  # false for someone else's meal that you saved or are browsing
+    is_saved: bool = False  # you saved this shared meal to your list (only for meals that are not yours)
+    author_name: Optional[str] = None  # who made it; null when it is yours
+    save_count: int = 0  # how many other people saved your shared meal (only filled for your own)
 
 
 class RecipeDetail(RecipeSummary):

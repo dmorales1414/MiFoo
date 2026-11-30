@@ -9,7 +9,9 @@ import { MealFilterSheet } from '../components/recipes/MealFilterSheet';
 import { MealRow } from '../components/recipes/MealRow';
 import { SegmentedTabs } from '../components/SegmentedTabs';
 import { applyFilters, DEFAULT_FILTERS, filtersActive, type MealFilters } from '../features/recipes/filters';
+import { SharedMealCard } from '../components/recipes/SharedMealCard';
 import { useRecipes } from '../hooks/useRecipes';
+import { useSharedRecipes } from '../hooks/useSharedRecipes';
 import { styles } from '../styles/recipes/meals.styles';
 import { colors, layout, spacing } from '../styles/theme';
 import { useTheme } from '../features/theme/ThemeContext';
@@ -28,28 +30,50 @@ export default function MealsScreen() {
   const [search, setSearch] = useState('');
   const [filters, setFilters] = useState<MealFilters>(DEFAULT_FILTERS);
   const [filterOpen, setFilterOpen] = useState(false);
-  // "Shared Meals" is the future social page. For now it only says it is coming.
   const [tab, setTab] = useState<MealsTab>('yours');
+  const shared = useSharedRecipes(search, tab === 'shared');
 
   // Reload every time the tab is shown (a meal may have been created, edited or cooked).
   useFocusEffect(
     useCallback(() => {
       refresh();
-    }, [refresh]),
+      if (tab === 'shared') shared.refresh();
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [refresh, tab]),
   );
 
   const visible = useMemo(() => applyFilters(recipes, search, filters), [recipes, search, filters]);
+  // The server already searched the shared feed; the filter sheet still sorts it and hides what you can't make.
+  const sharedVisible = useMemo(
+    () => applyFilters(shared.items, '', { ...filters, source: 'all' }),
+    [shared.items, filters],
+  );
   const navBottom = insets.bottom + layout.navBarBottomGap;
   const hasFilters = filtersActive(filters) || search.trim().length > 0;
 
-  const empty = tab === 'shared' ? (
+  const sharedEmpty = !shared.loaded ? (
+    <View style={styles.emptyBox}>
+      <ActivityIndicator color={colors.primaryText} />
+    </View>
+  ) : shared.error && shared.items.length === 0 ? (
+    <View style={styles.emptyBox}>
+      <Text style={styles.emptyTitle}>Could not load shared meals</Text>
+      <Text style={styles.emptyText}>{shared.error}</Text>
+    </View>
+  ) : (
     <View style={styles.emptyBox}>
       <Ionicons name="people-outline" size={40} color={colors.textPlaceholder} />
-      <Text style={styles.emptyTitle}>Shared meals are coming soon</Text>
+      <Text style={styles.emptyTitle}>{hasFilters ? 'No shared meals match' : 'No shared meals yet'}</Text>
       <Text style={styles.emptyText}>
-        Soon you will be able to share your recipes with other MiFoo users and browse theirs here.
+        {hasFilters
+          ? 'Try a different search or reset the filters.'
+          : 'Open one of your meals and tap the share icon to be the first.'}
       </Text>
     </View>
+  );
+
+  const empty = tab === 'shared' ? (
+    sharedEmpty
   ) : !loaded ? (
     <View style={styles.emptyBox}>
       <ActivityIndicator color={colors.primaryText} />
@@ -72,21 +96,28 @@ export default function MealsScreen() {
   return (
     <View style={styles.screen}>
       <FlatList
-        data={tab === 'yours' ? visible : []}
+        data={tab === 'yours' ? visible : sharedVisible}
         keyExtractor={(r) => r.id}
-        renderItem={({ item }) => <MealRow recipe={item} />}
+        renderItem={({ item }) => (tab === 'yours' ? <MealRow recipe={item} /> : <SharedMealCard recipe={item} />)}
+        onEndReached={tab === 'shared' ? shared.loadMore : undefined}
+        onEndReachedThreshold={0.5}
+        ListFooterComponent={
+          tab === 'shared' && shared.loadingMore ? (
+            <View style={styles.shareFooter}>
+              <ActivityIndicator color={colors.primaryText} />
+            </View>
+          ) : null
+        }
         ListEmptyComponent={empty}
         keyboardShouldPersistTaps="handled"
-        refreshControl={<RefreshControl refreshing={refreshing && loaded} onRefresh={refresh} />}
+        refreshControl={<RefreshControl refreshing={tab === 'yours' ? refreshing && loaded : shared.refreshing && shared.loaded}
+            onRefresh={tab === 'yours' ? refresh : shared.refresh} />}
         contentContainerStyle={[
           styles.content,
           { paddingTop: insets.top + spacing.sm, paddingBottom: navBottom + layout.navBarHeight + layout.fabSize },
         ]}
         ListHeaderComponent={
           <View style={{ gap: spacing.lg }}>
-            <Text style={styles.title} accessibilityRole="header">
-              Meals
-            </Text>
             <View style={styles.searchRow}>
               <View style={styles.searchBox}>
                 <Ionicons name="search" size={20} color={colors.textSecondary} />
@@ -94,7 +125,7 @@ export default function MealsScreen() {
                   style={styles.searchInput}
                   value={search}
                   onChangeText={setSearch}
-                  placeholder="Search Meals"
+                  placeholder={tab === 'shared' ? 'Search Shared Meals' : 'Search Meals'}
                   placeholderTextColor={colors.textPlaceholder}
                   autoCapitalize="none"
                   autoCorrect={false}
@@ -118,6 +149,11 @@ export default function MealsScreen() {
               </Pressable>
             </View>
             <SegmentedTabs options={MEALS_TABS} value={tab} onChange={setTab} />
+            {tab === 'shared' && shared.error && shared.items.length > 0 ? (
+              <View style={styles.banner}>
+                <Text style={styles.bannerText}>{shared.error}</Text>
+              </View>
+            ) : null}
             {error && tab === 'yours' ? (
               <View style={styles.banner}>
                 <Text style={styles.bannerText}>
@@ -133,6 +169,7 @@ export default function MealsScreen() {
 
       <BottomNavBar activeTab="meals" bottomOffset={navBottom} />
       <MealFilterSheet
+        showSource={tab === 'yours'}
         visible={filterOpen}
         filters={filters}
         onChange={setFilters}

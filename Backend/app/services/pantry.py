@@ -115,6 +115,11 @@ def annotate(recipe: dict, ingredient_rows: list[dict], items: list[dict], today
         "can_make_now": total > 0 and owned == total,
         "uses_expiring_soon": expiring_names,
         "matched_item_ids": matched_ids,
+        "prep_minutes": recipe.get("prep_minutes"),
+        "cook_minutes": recipe.get("cook_minutes"),
+        "servings": recipe.get("servings"),
+        "calories_per_serving": recipe.get("calories_per_serving"),
+        "is_shared": bool(recipe.get("is_shared")),
         "ingredients": ingredients,
     }
 

@@ -167,6 +167,35 @@ export function fetchRecipes(): Promise<RecipeSummary[]> {
   return request<RecipeSummary[]>('/recipes');
 }
 
+// Shared meals by other people that you have not saved and that fit your pantry now (Home carousel).
+export function fetchSuggestedRecipes(): Promise<RecipeSummary[]> {
+  return request<RecipeSummary[]>('/recipes/suggested');
+}
+
+// The Shared Meals feed, a page at a time (newest first). `search` matches the title.
+export function fetchSharedRecipes(search: string, offset: number, limit = 20): Promise<RecipeSummary[]> {
+  const q = search.trim() ? `&q=${encodeURIComponent(search.trim())}` : '';
+  return request<RecipeSummary[]>(`/recipes/shared?limit=${limit}&offset=${offset}${q}`);
+}
+
+// Share / unshare one of your own meals.
+export function shareRecipe(id: string): Promise<Recipe> {
+  return request<Recipe>(`/recipes/${encodeURIComponent(id)}/share`, { method: 'POST' });
+}
+
+export function unshareRecipe(id: string): Promise<Recipe> {
+  return request<Recipe>(`/recipes/${encodeURIComponent(id)}/share`, { method: 'DELETE' });
+}
+
+// Save / unsave someone else's shared meal (a reference, not a copy).
+export function saveSharedRecipe(id: string): Promise<Recipe> {
+  return request<Recipe>(`/recipes/${encodeURIComponent(id)}/save`, { method: 'POST' });
+}
+
+export function unsaveSharedRecipe(id: string): Promise<void> {
+  return request<void>(`/recipes/${encodeURIComponent(id)}/save`, { method: 'DELETE' });
+}
+
 export function fetchRecipe(id: string): Promise<Recipe> {
   return request<Recipe>(`/recipes/${encodeURIComponent(id)}`);
 }

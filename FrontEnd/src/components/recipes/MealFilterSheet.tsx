@@ -2,7 +2,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Modal, Pressable, Switch, Text, View } from 'react-native';
 
-import { DEFAULT_FILTERS, type MealFilters, type SortMode } from '../../features/recipes/filters';
+import { DEFAULT_FILTERS, type MealFilters, type SortMode, type SourceMode } from '../../features/recipes/filters';
 import { styles } from '../../styles/recipes/meals.styles';
 import { colors } from '../../styles/theme';
 import { PrimaryButton, TextLink } from '../Buttons';
@@ -13,7 +13,15 @@ const SORTS: { key: SortMode; label: string }[] = [
   { key: 'az', label: 'A to Z' },
 ];
 
+const SOURCES: { key: SourceMode; label: string }[] = [
+  { key: 'all', label: 'All' },
+  { key: 'mine', label: 'Mine' },
+  { key: 'saved', label: 'Saved' },
+];
+
 interface Props {
+  /** Source (All / Mine / Saved) only applies to Your Meals, so Shared Meals hides it. */
+  showSource?: boolean;
   visible: boolean;
   filters: MealFilters;
   onChange: (filters: MealFilters) => void;
@@ -21,7 +29,7 @@ interface Props {
 }
 
 // The settings button next to the search box: filters and sorting for the Meals list.
-export function MealFilterSheet({ visible, filters, onChange, onClose }: Props) {
+export function MealFilterSheet({ showSource = true, visible, filters, onChange, onClose }: Props) {
   const toggle = (
     title: string,
     sub: string,
@@ -63,6 +71,28 @@ export function MealFilterSheet({ visible, filters, onChange, onClose }: Props) 
               onChange({ ...filters, expiringOnly: v }),
             )}
           </View>
+
+          {showSource ? (
+            <View style={{ gap: 10 }}>
+              <Text style={styles.sheetSection}>Source</Text>
+              <View style={styles.sortRow}>
+                {SOURCES.map((s) => {
+                  const active = filters.source === s.key;
+                  return (
+                    <Pressable
+                      key={s.key}
+                      style={[styles.sortChip, active && styles.sortChipActive]}
+                      onPress={() => onChange({ ...filters, source: s.key })}
+                      accessibilityRole="button"
+                      accessibilityState={{ selected: active }}
+                    >
+                      <Text style={[styles.sortChipText, active && styles.sortChipTextActive]}>{s.label}</Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+            </View>
+          ) : null}
 
           <View style={{ gap: 10 }}>
             <Text style={styles.sheetSection}>Sort by</Text>

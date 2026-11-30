@@ -31,23 +31,34 @@ export function PantryMatchChip({ owned, total }: { owned: number; total: number
 // One meal in the Meals list: picture, title, and how it relates to what you have stored.
 export function MealRow({ recipe }: { recipe: RecipeSummary }) {
   const soon = recipe.usesExpiringSoon;
+  // A shared meal someone else made that you saved: green corner with a star, and the author's name.
+  const saved = !recipe.isMine;
   return (
     <Pressable
       style={styles.row}
       onPress={() => router.push({ pathname: '/recipe/[id]', params: { id: recipe.id } })}
       accessibilityRole="button"
-      accessibilityLabel={`Open ${recipe.title}`}
+      accessibilityLabel={saved ? `Open ${recipe.title}, saved from ${recipe.authorName ?? 'another user'}` : `Open ${recipe.title}`}
     >
-      {recipe.imageUrl ? (
-        <Image source={{ uri: recipe.imageUrl }} style={styles.thumb} resizeMode="cover" />
-      ) : (
-        <View style={[styles.thumb, styles.thumbEmpty]}>
-          <Ionicons name="restaurant-outline" size={26} color={colors.textPlaceholder} />
-        </View>
-      )}
+      <View style={styles.thumbWrap}>
+        {recipe.imageUrl ? (
+          <Image source={{ uri: recipe.imageUrl }} style={styles.thumb} resizeMode="cover" />
+        ) : (
+          <View style={[styles.thumb, styles.thumbEmpty]}>
+            <Ionicons name="restaurant-outline" size={26} color={colors.textPlaceholder} />
+          </View>
+        )}
+        {saved ? (
+          <>
+            <View style={styles.savedCorner} />
+            <Ionicons name="star" size={12} color="#FFFFFF" style={styles.savedStar} />
+          </>
+        ) : null}
+      </View>
       <View style={styles.rowText}>
         <Text style={styles.rowTitle} numberOfLines={2}>
           {recipe.title}
+          {saved ? <Text style={styles.createdBy}>{`  Created By ${recipe.authorName ?? 'MiFoo user'}`}</Text> : null}
         </Text>
         <PantryMatchChip owned={recipe.ingredientsOwned} total={recipe.ingredientCount} />
         {soon.length > 0 ? (

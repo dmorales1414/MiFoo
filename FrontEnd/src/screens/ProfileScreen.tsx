@@ -21,7 +21,6 @@ import { useAuth } from '../features/auth/AuthContext';
 import { displayNameError, MAX_DISPLAY_NAME, phoneError, usernameError } from '../features/auth/validation';
 import {
   requestNotificationPermission,
-  sendTestNotification,
   syncRemindersFromServer,
 } from '../services/notifications';
 import { styles } from '../styles/profileScreen.styles';
@@ -95,14 +94,6 @@ export default function ProfileScreen() {
     // Schedule (or cancel) the reminders right away.
     await syncRemindersFromServer(value);
     if (unavailable) setNotice('Saved, but reminders need the next app build (it adds expo-notifications).');
-  }
-
-  async function testNotification() {
-    setNotice(null);
-    const result = await sendTestNotification();
-    if (result === 'sent') setNotice('Test sent. It arrives in 5 seconds. Leave the app to see it like a real reminder.');
-    else if (result === 'denied') setNotice('Notifications are blocked for MiFoo in your phone settings.');
-    else setNotice('Notifications need the next app build (it adds expo-notifications).');
   }
 
   function confirmLogOut() {
@@ -192,7 +183,7 @@ export default function ProfileScreen() {
               <Text style={styles.rowLabel}>Get reminded before food expires</Text>
             </View>
             <Switch
-              value={me?.pushNotificationsEnabled ?? true}
+              value={me?.pushNotificationsEnabled === true}
               onValueChange={togglePush}
               disabled={!me}
               trackColor={{ true: colors.primary, false: colors.checkboxBorder }}
@@ -200,10 +191,6 @@ export default function ProfileScreen() {
               accessibilityLabel="Push notifications"
             />
           </View>
-          <Pressable onPress={testNotification} style={styles.editButton} accessibilityRole="button">
-            <Ionicons name="paper-plane-outline" size={18} color={colors.primaryText} />
-            <Text style={styles.editLabel}>Send a test notification</Text>
-          </Pressable>
         </View>
 
         {notice ? <Text style={styles.notice}>{notice}</Text> : null}

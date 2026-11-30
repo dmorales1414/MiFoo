@@ -2,6 +2,7 @@ import { useCallback, useMemo, useRef, useState } from 'react';
 
 import type { PickedPhoto } from '../../services/photoPicker';
 import type { Recipe, RecipeInput } from '../../types/recipe';
+import { parseCalories, parseTime, timeToDraft, type TimeDraft } from './overview';
 import { parseQuantity, quantityToText } from './quantity';
 
 export interface IngredientDraft {
@@ -47,6 +48,11 @@ export function useRecipeForm(initial?: Recipe) {
     (initial?.steps ?? []).map((text) => ({ key: nextKey(), text })),
   );
   const [stepInput, setStepInput] = useState('');
+  // Overview (all optional)
+  const [prep, setPrep] = useState<TimeDraft>(() => timeToDraft(initial?.prepMinutes));
+  const [cook, setCook] = useState<TimeDraft>(() => timeToDraft(initial?.cookMinutes));
+  const [servings, setServings] = useState(initial?.servings ?? '');
+  const [calories, setCalories] = useState(initial?.caloriesPerServing != null ? String(initial.caloriesPerServing) : '');
   const [photo, setPhoto] = useState<PhotoState>(
     initial?.imageUrl ? { kind: 'saved', url: initial.imageUrl } : { kind: 'none' },
   );
@@ -99,7 +105,12 @@ export function useRecipeForm(initial?: Recipe) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [title, ingredients.length, finalSteps.length]);
 
-  const canSubmit = missing.length === 0 && badAmounts === 0;
+  const prepParsed = parseTime(prep);
+  const cookParsed = parseTime(cook);
+  const caloriesParsed = parseCalories(calories);
+  const badOverview = [prepParsed.ok, cookParsed.ok, caloriesParsed.ok].filter((ok) => !ok).length;
+
+  const canSubmit = missing.length === 0 && badAmounts === 0 && badOverview === 0;
 
   // What to send to the backend. A step typed but not added with the + button still counts.
   const toInput = useCallback((): RecipeInput | null => {
@@ -112,16 +123,21 @@ export function useRecipeForm(initial?: Recipe) {
         unit: i.unit,
       })),
       steps: finalSteps.map((s) => s.slice(0, MAX_STEP_LENGTH)),
+      prepMinutes: prepParsed.minutes,
+      cookMinutes: cookParsed.minutes,
+      servings: servings.trim().replace(/\s+/g, ' ') || null,
+      caloriesPerServing: caloriesParsed.value,
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [canSubmit, title, ingredients, steps, stepInput]);
+  }, [canSubmit, title, ingredients, steps, stepInput, prep, cook, servings, calories]);
 
   return {
     title, setTitle,
     ingredients, addIngredient, updateIngredient, removeIngredient,
     steps, stepInput, setStepInput, addStepsFromInput, updateStep, removeStep,
     photo, setPhoto,
-    missing, badAmounts, canSubmit, toInput,
+    prep, setPrep, cook, setCook, servings, setServings, calories, setCalories,
+    missing, badAmounts, badOverview, canSubmit, toInput,
   };
 }
 

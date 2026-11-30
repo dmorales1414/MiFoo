@@ -2,7 +2,7 @@ from datetime import datetime, timezone
 from typing import Optional
 from uuid import UUID, uuid4
 
-from fastapi import APIRouter, Depends, HTTPException, Response
+from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from postgrest.exceptions import APIError
 from supabase import Client
 
@@ -17,6 +17,8 @@ from app.schemas.recipe import (
     RecipeSummary,
 )
 from app.services import pantry
+
+SUGGESTION_POOL = 100  # how many of the newest shared meals are checked for suggestions
 
 router = APIRouter(prefix="/recipes", tags=["recipes"])
 
@@ -43,6 +45,14 @@ def _own_recipe(db: Client, user_id: UUID, recipe_id: UUID) -> dict:
     return rows[0]
 
 
+def _viewable_recipe(db: Client, user_id: UUID, recipe_id: UUID) -> dict:
+    """A meal you own, or any meal its owner has shared. Anything else looks like it does not exist."""
+    rows = db.table("recipes").select("*").eq("id", str(recipe_id)).limit(1).execute().data
+    if not rows or not (str(rows[0]["user_id"]) == str(user_id) or rows[0].get("is_shared")):
+        raise HTTPException(status_code=404, detail="Meal not found.")
+    return rows[0]
+
+
 def _ingredient_rows(db: Client, recipe_ids: list[str]) -> dict[str, list[dict]]:
     grouped: dict[str, list[dict]] = {rid: [] for rid in recipe_ids}
     if recipe_ids:
@@ -56,10 +66,49 @@ def _pantry_items(db: Client, user_id: UUID) -> list[dict]:
     return db.table("items").select("*").eq("user_id", str(user_id)).execute().data
 
 
+def _author_names(db: Client, user_ids: set[str]) -> dict[str, str]:
+    """Public display names (profiles are public by design: see sql/schema.sql)."""
+    if not user_ids:
+        return {}
+    rows = db.table("profiles").select("*").in_("id", list(user_ids)).execute().data
+    return {str(r["id"]): (r.get("display_name") or r.get("username") or "MiFoo user") for r in rows}
+
+
+def _annotate_all(db: Client, viewer: UUID, recipes: list[dict]) -> list[dict]:
+    """Summaries for these recipes, seen from the viewer's pantry, with the sharing fields filled in:
+    who made it, whether the viewer saved it, and (for the viewer's own shared meals) how many saved it."""
+    if not recipes:
+        return []
+    ids = [str(r["id"]) for r in recipes]
+    ingredients = _ingredient_rows(db, ids)
+    items = _pantry_items(db, viewer)
+    today = _today()
+
+    saved_by_me = {
+        str(r["recipe_id"]) for r in db.table("saved_recipes").select("*").eq("user_id", str(viewer)).execute().data
+    }
+    my_shared = [str(r["id"]) for r in recipes if str(r["user_id"]) == str(viewer) and r.get("is_shared")]
+    save_counts: dict[str, int] = {}
+    if my_shared:
+        for row in db.table("saved_recipes").select("*").in_("recipe_id", my_shared).execute().data:
+            key = str(row["recipe_id"])
+            save_counts[key] = save_counts.get(key, 0) + 1
+    names = _author_names(db, {str(r["user_id"]) for r in recipes if str(r["user_id"]) != str(viewer)})
+
+    out = []
+    for recipe in recipes:
+        rid, mine = str(recipe["id"]), str(recipe["user_id"]) == str(viewer)
+        summary = pantry.annotate(recipe, ingredients[rid], items, today)
+        summary["is_mine"] = mine
+        summary["is_saved"] = (not mine) and rid in saved_by_me
+        summary["author_name"] = None if mine else names.get(str(recipe["user_id"]), "MiFoo user")
+        summary["save_count"] = save_counts.get(rid, 0) if mine else 0
+        out.append(summary)
+    return out
+
+
 def _detail(db: Client, user_id: UUID, recipe: dict) -> dict:
-    annotated = pantry.annotate(
-        recipe, _ingredient_rows(db, [str(recipe["id"])])[str(recipe["id"])], _pantry_items(db, user_id), _today()
-    )
+    annotated = _annotate_all(db, user_id, [recipe])[0]
     annotated["steps"] = list(recipe.get("steps") or [])
     return annotated
 
@@ -67,21 +116,79 @@ def _detail(db: Client, user_id: UUID, recipe: dict) -> dict:
 # ---- list / read --------------------------------------------------------------------------
 @router.get("", response_model=list[RecipeSummary], response_model_by_alias=True)
 def list_recipes(user_id: UUID = Depends(get_current_user_id), db: Client = Depends(get_supabase)):
-    """The user's meals, best suggestion first (uses food that is about to expire)."""
+    """The user's meals plus the shared meals they saved, best suggestion first (uses food that
+    is about to expire). Saved meals count as the user's own for suggestions. A saved meal whose
+    owner has since unshared it is left out."""
     recipes = db.table("recipes").select("*").eq("user_id", str(user_id)).execute().data
-    ingredients = _ingredient_rows(db, [str(r["id"]) for r in recipes])
-    items = _pantry_items(db, user_id)
-    today = _today()
-    summaries = [pantry.annotate(r, ingredients[str(r["id"])], items, today) for r in recipes]
-    return pantry.recommended_order(summaries)
+    saved_ids = [
+        str(r["recipe_id"]) for r in db.table("saved_recipes").select("*").eq("user_id", str(user_id)).execute().data
+    ]
+    if saved_ids:
+        recipes += db.table("recipes").select("*").in_("id", saved_ids).eq("is_shared", True).execute().data
+    return pantry.recommended_order(_annotate_all(db, user_id, recipes))
+
+
+# This route must stay ABOVE "/{recipe_id}", or "shared" would be read as a meal id.
+@router.get("/shared", response_model=list[RecipeSummary], response_model_by_alias=True)
+def shared_feed(
+    q: str = Query(default="", max_length=100),
+    limit: int = Query(default=20, ge=1, le=50),
+    offset: int = Query(default=0, ge=0, le=5000),
+    user_id: UUID = Depends(get_current_user_id),
+    db: Client = Depends(get_supabase),
+):
+    """The Shared Meals feed: meals people shared (yours too), newest first, a page at a time.
+    "Pantry match" is worked out against the VIEWER's pantry."""
+    query = db.table("recipes").select("*").eq("is_shared", True)
+    text = " ".join(q.split())
+    if text:
+        escaped = text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+        query = query.ilike("title", f"%{escaped}%")
+    rows = query.order("shared_at", desc=True).limit(offset + limit).execute().data
+    rows = sorted(rows, key=lambda r: str(r.get("shared_at") or ""), reverse=True)[offset : offset + limit]
+    return _annotate_all(db, user_id, rows)
+
+
+@router.get("/suggested", response_model=list[RecipeSummary], response_model_by_alias=True)
+def suggested(
+    limit: int = Query(default=8, ge=1, le=20),
+    user_id: UUID = Depends(get_current_user_id),
+    db: Client = Depends(get_supabase),
+):
+    """Shared meals by OTHER people that you have not saved, which fit your pantry right now:
+    they use food that is about to expire, or you can already make them. Best fit first.
+    Used by the Home carousel so you can discover meals; opening one lets you save it."""
+    saved = {
+        str(r["recipe_id"]) for r in db.table("saved_recipes").select("*").eq("user_id", str(user_id)).execute().data
+    }
+    # Look at the newest shared meals only, so this stays fast as the feed grows.
+    rows = (
+        db.table("recipes").select("*").eq("is_shared", True).neq("user_id", str(user_id))
+        .order("shared_at", desc=True).limit(SUGGESTION_POOL).execute().data
+    )
+    rows = [r for r in rows if str(r["id"]) not in saved]
+    fits = [
+        s for s in _annotate_all(db, user_id, rows)
+        if s["uses_expiring_soon"] or (s["can_make_now"] and s["ingredient_count"] > 0)
+    ]
+    return pantry.recommended_order(fits)[:limit]
 
 
 @router.get("/{recipe_id}", response_model=RecipeDetail, response_model_by_alias=True)
 def get_recipe(recipe_id: UUID, user_id: UUID = Depends(get_current_user_id), db: Client = Depends(get_supabase)):
-    return _detail(db, user_id, _own_recipe(db, user_id, recipe_id))
+    return _detail(db, user_id, _viewable_recipe(db, user_id, recipe_id))
 
 
 # ---- create / replace / delete ------------------------------------------------------------
+def _overview(body: RecipeIn) -> dict:
+    return {
+        "prep_minutes": body.prep_minutes,
+        "cook_minutes": body.cook_minutes,
+        "servings": body.servings,
+        "calories_per_serving": body.calories_per_serving,
+    }
+
+
 def _ingredient_payload(recipe_id: str, body: RecipeIn) -> list[dict]:
     return [
         {"recipe_id": recipe_id, "name": ing.name, "quantity": ing.quantity, "unit": ing.unit, "position": i}
@@ -93,7 +200,7 @@ def _ingredient_payload(recipe_id: str, body: RecipeIn) -> list[dict]:
 def create_recipe(body: RecipeIn, user_id: UUID = Depends(get_current_user_id), db: Client = Depends(get_supabase)):
     try:
         recipe = db.table("recipes").insert(
-            {"user_id": str(user_id), "title": body.title, "steps": body.steps}
+            {"user_id": str(user_id), "title": body.title, "steps": body.steps, **_overview(body)}
         ).execute().data[0]
     except APIError as exc:
         raise _db_error(exc)
@@ -118,7 +225,12 @@ def replace_recipe(
         if old_ids:
             db.table("recipe_ingredients").delete().in_("id", old_ids).execute()
         recipe = db.table("recipes").update(
-            {"title": body.title, "steps": body.steps, "updated_at": datetime.now(timezone.utc).isoformat()}
+            {
+                "title": body.title,
+                "steps": body.steps,
+                **_overview(body),
+                "updated_at": datetime.now(timezone.utc).isoformat(),
+            }
         ).eq("id", str(recipe_id)).eq("user_id", str(user_id)).execute().data[0]
     except APIError as exc:
         raise _db_error(exc)
@@ -144,6 +256,51 @@ def delete_recipe(recipe_id: UUID, user_id: UUID = Depends(get_current_user_id),
     old_url = _own_recipe(db, user_id, recipe_id).get("image_url")
     db.table("recipes").delete().eq("id", str(recipe_id)).eq("user_id", str(user_id)).execute()
     _remove_photo_file(db, old_url)
+    return Response(status_code=204)
+
+
+# ---- sharing and saving -------------------------------------------------------------------
+@router.post("/{recipe_id}/share", response_model=RecipeDetail, response_model_by_alias=True)
+def share_recipe(recipe_id: UUID, user_id: UUID = Depends(get_current_user_id), db: Client = Depends(get_supabase)):
+    """Puts your meal on the Shared Meals tab. Sharing again keeps the original share date."""
+    recipe = _own_recipe(db, user_id, recipe_id)
+    if not recipe.get("is_shared"):
+        recipe = db.table("recipes").update(
+            {"is_shared": True, "shared_at": datetime.now(timezone.utc).isoformat()}
+        ).eq("id", str(recipe_id)).eq("user_id", str(user_id)).execute().data[0]
+    return _detail(db, user_id, recipe)
+
+
+@router.delete("/{recipe_id}/share", response_model=RecipeDetail, response_model_by_alias=True)
+def unshare_recipe(recipe_id: UUID, user_id: UUID = Depends(get_current_user_id), db: Client = Depends(get_supabase)):
+    """Takes your meal off the Shared Meals tab. People who saved it stop seeing it (their saved
+    row is kept, so it comes back if you share it again)."""
+    recipe = _own_recipe(db, user_id, recipe_id)
+    if recipe.get("is_shared"):
+        recipe = db.table("recipes").update(
+            {"is_shared": False, "shared_at": None}
+        ).eq("id", str(recipe_id)).eq("user_id", str(user_id)).execute().data[0]
+    return _detail(db, user_id, recipe)
+
+
+@router.post("/{recipe_id}/save", response_model=RecipeDetail, response_model_by_alias=True)
+def save_recipe(recipe_id: UUID, user_id: UUID = Depends(get_current_user_id), db: Client = Depends(get_supabase)):
+    """Adds someone else's shared meal to your list. Nothing is copied: you see the owner's meal."""
+    recipe = _viewable_recipe(db, user_id, recipe_id)
+    if str(recipe["user_id"]) == str(user_id):
+        raise HTTPException(status_code=400, detail="That meal is already yours.")
+    already = db.table("saved_recipes").select("*").eq("user_id", str(user_id)).eq("recipe_id", str(recipe_id)).execute().data
+    if not already:
+        try:
+            db.table("saved_recipes").insert({"user_id": str(user_id), "recipe_id": str(recipe_id)}).execute()
+        except APIError as exc:
+            raise _db_error(exc)
+    return _detail(db, user_id, recipe)
+
+
+@router.delete("/{recipe_id}/save", status_code=204)
+def unsave_recipe(recipe_id: UUID, user_id: UUID = Depends(get_current_user_id), db: Client = Depends(get_supabase)):
+    db.table("saved_recipes").delete().eq("user_id", str(user_id)).eq("recipe_id", str(recipe_id)).execute()
     return Response(status_code=204)
 
 
@@ -187,7 +344,7 @@ def cook(
 ):
     """Uses up pantry items: each chosen item loses the amount used, and is removed when none is left.
     Only items that match one of this recipe's ingredients are accepted."""
-    detail = _detail(db, user_id, _own_recipe(db, user_id, recipe_id))
+    detail = _detail(db, user_id, _viewable_recipe(db, user_id, recipe_id))
     allowed = {str(m["id"]) for ing in detail["ingredients"] for m in ing["matches"]}
 
     wanted: dict[str, int] = {}

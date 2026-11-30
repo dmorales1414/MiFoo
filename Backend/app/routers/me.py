@@ -36,7 +36,7 @@ def _load_me(db: Client, user_id: UUID) -> Me:
         display_name=profile.get("display_name"),
         avatar_url=profile.get("avatar_url"),
         phone=private.get("phone"),
-        push_notifications_enabled=private.get("push_notifications_enabled", True),
+        push_notifications_enabled=private.get("push_notifications_enabled"),
         created_at=profile["created_at"],
     )
 

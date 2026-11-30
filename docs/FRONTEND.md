@@ -491,3 +491,21 @@ Removed files: `components/ItemSection.tsx`, `styles/itemSection.styles.ts`.
 **Manual entry dates:** the expiration date is now a text box. Type digits and the slashes are added (`12312026` -> `12/31/2026`). The calendar button on the right opens the picker and fills the box. Impossible dates (`02/30/2026`) show a red message and count as "no date". If the date-picker native module is missing from the installed build, the calendar button is hidden and typing still works.
 
 **Fix (Nov 25, later): some colors did not change when switching Light / Dark.** Cause: React Compiler (on by default in new Expo projects, `"reactCompiler": true` under `experiments` in `app.json`) skips redrawing parts of a screen whose inputs did not change. The theme colors are read from outside the component, so the compiler did not see them change. Fix: every component file that uses theme colors starts with `'use no memo';`, which tells the compiler to leave that file alone. **Put the same first line in any new file that uses `styles` or `colors`.** (Alternative: set `reactCompiler` to `false` in `app.json`.)
+
+## 15. Overview and Shared Meals (added Nov 29)
+
+**Overview.** A meal can have an optional Overview: prep time, cook time, servings (text, so `5 - 8` works) and calories per serving. Times are stored in minutes (max 14400); calories max 10000. The Create / Edit form has the editor (`OverviewEditor`); `OverviewGrid` draws the 2 x 2 block on the recipe screen (only if something is filled in) and on Shared Meals cards (missing values show `-- --`).
+
+**Sharing.** The owner of a meal sees a share icon on the recipe screen. Tapping it asks "Share this meal?"; once shared the icon glows, and tapping it asks "Unshare this meal?" (it shows how many people saved it). Shared meals appear on the Shared Meals tab (20 per page, search is done by the server) as photo cards with the author and the overview.
+
+**Saving.** Anyone can open a shared meal (read-only, "Created by X") and tap the star to save it. A saved meal is only a reference: it shows in Your Meals with a green corner and star plus "Created By X", and it cannot be edited. Cooking it uses the viewer's own pantry. The Filter sheet on Your Meals has a Source filter (All / Mine / Saved).
+
+**Rules I chose.**
+- Unshare: the meal disappears from everyone who saved it and from the feed. Their saved link is kept, so sharing again brings it back.
+- Delete: the meal and every saved link are removed. The delete pop-up says how many people it affects.
+- Only the owner can edit, delete, change the photo, share or unshare.
+- Not built: suggesting unsaved shared meals in recommendations.
+
+**Database.** Re-run `Backend/sql/schema.sql` in Supabase (adds overview columns, `is_shared`, `saved_recipes`) and redeploy Render before using the new app. New endpoints: `GET /recipes/shared`, `POST/DELETE /recipes/{id}/share`, `POST/DELETE /recipes/{id}/save`.
+
+The large "Meals" and "Pantry" titles were removed.

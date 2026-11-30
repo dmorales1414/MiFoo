@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router, useFocusEffect } from 'expo-router';
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -12,11 +12,14 @@ import { applyItemFilters, DEFAULT_ITEM_FILTERS } from '../features/items/filter
 import { LOCATION_TABS, type LocationFilter } from '../features/items/locations';
 import { useItems } from '../hooks/useItems';
 import { useRecipes } from '../hooks/useRecipes';
-import { useReminderSync } from '../hooks/useReminderSync';
+import { useNotificationOptIn, useReminderSync } from '../hooks/useReminderSync';
+import { fetchSuggestedRecipes } from '../services/api';
+import { loadSeenAlerts, saveSeenAlerts } from '../services/seenAlerts';
+import { alertSignature, buildAlerts, NotificationsPopover } from '../components/NotificationsPopover';
+import type { RecipeSummary } from '../types/recipe';
 import { styles } from '../styles/homeScreen.styles';
 import { colors, layout, spacing } from '../styles/theme';
 import type { Item, Meal } from '../types/item';
-import { getItemDisplay } from '../utils/expiry';
 import { useTheme } from '../features/theme/ThemeContext';
 
 // How many items Home shows before pointing to the Pantry tab for the full list.
@@ -40,18 +43,43 @@ export default function HomeScreen() {
     }, [refresh, refreshRecipes]),
   );
   useReminderSync(items, loaded, usingSample);
+  useNotificationOptIn(items.length, loaded, usingSample);
 
-  const carouselMeals: Meal[] = recipes.slice(0, 8).map((r) => ({
-    id: r.id,
-    title: r.title,
-    image: r.imageUrl ? { uri: r.imageUrl } : undefined,
-    note:
-      r.usesExpiringSoon.length > 0
-        ? `Uses ${r.usesExpiringSoon.slice(0, 2).join(', ')}`
-        : r.canMakeNow
-          ? 'Ready to cook'
-          : undefined,
-  }));
+  // Shared meals by other people that fit your pantry (not saved yet). Best effort: if it
+  // fails the carousel simply shows your own meals.
+  const [suggested, setSuggested] = useState<RecipeSummary[]>([]);
+  useFocusEffect(
+    useCallback(() => {
+      let live = true;
+      fetchSuggestedRecipes()
+        .then((r) => live && setSuggested(r))
+        .catch(() => live && setSuggested([]));
+      return () => {
+        live = false;
+      };
+    }, []),
+  );
+
+  // Your meals plus suggested shared ones, best fit first: most expiring food used, then most
+  // ingredients you already have (the same order the server uses for your own meals).
+  const carouselMeals: Meal[] = useMemo(() => {
+    const fit = (r: RecipeSummary) => [-r.usesExpiringSoon.length, -(r.ingredientCount ? r.ingredientsOwned / r.ingredientCount : 0)];
+    const all = [...recipes, ...suggested.filter((s) => !recipes.some((r) => r.id === s.id))];
+    return all
+      .map((r, i) => ({ r, i, k: fit(r) }))
+      .sort((a, b) => a.k[0] - b.k[0] || a.k[1] - b.k[1] || a.i - b.i)
+      .slice(0, 8)
+      .map(({ r }) => {
+        const uses = r.usesExpiringSoon.length > 0 ? `Uses ${r.usesExpiringSoon.slice(0, 2).join(', ')}` : null;
+        const from = !r.isMine && !r.isSaved ? `Shared by ${r.authorName ?? 'MiFoo user'}` : null;
+        return {
+          id: r.id,
+          title: r.title,
+          image: r.imageUrl ? { uri: r.imageUrl } : undefined,
+          note: [from, uses ?? (r.canMakeNow ? 'Ready to cook' : null)].filter(Boolean).join(' · ') || undefined,
+        };
+      });
+  }, [recipes, suggested]);
 
   const [location, setLocation] = useState<LocationFilter>('all');
 
@@ -63,15 +91,22 @@ export default function HomeScreen() {
   const shown = inLocation.slice(0, HOME_ITEM_LIMIT);
   const hiddenCount = inLocation.length - shown.length;
 
-  // The bell gets a red dot when something is Urgent or Use soon.
-  const needsAttention = useMemo(
-    () =>
-      items.some((item) => {
-        const { status } = getItemDisplay(item);
-        return status === 'urgent' || status === 'useSoon';
-      }),
-    [items],
-  );
+  // The bell lists food that is expired or about to expire. Its red dot shows only for alerts
+  // the person has not looked at yet, and goes away once they open the pop-up.
+  const alerts = useMemo(() => buildAlerts(items), [items]);
+  const signature = useMemo(() => alertSignature(alerts), [alerts]);
+  const [bellOpen, setBellOpen] = useState(false);
+  const [seen, setSeen] = useState<string | null | undefined>(undefined); // undefined = still loading
+  useEffect(() => {
+    loadSeenAlerts().then(setSeen);
+  }, []);
+  const needsAttention = seen !== undefined && alerts.length > 0 && signature !== seen && !usingSample;
+
+  function openBell() {
+    setBellOpen(true);
+    setSeen(signature);
+    saveSeenAlerts(signature);
+  }
 
   const navBottom = insets.bottom + layout.navBarBottomGap;
   const scrollBottomPadding = navBottom + layout.navBarHeight + layout.fabSize + spacing.xl;
@@ -90,9 +125,9 @@ export default function HomeScreen() {
         <View style={styles.topRow}>
           <Pressable
             style={styles.bell}
-            onPress={() => router.replace('/pantry')}
+            onPress={openBell}
             accessibilityRole="button"
-            accessibilityLabel={needsAttention ? 'Some items need attention. Open the Pantry' : 'Open the Pantry'}
+            accessibilityLabel={needsAttention ? 'Notifications. Some items need attention' : 'Notifications'}
           >
             <Ionicons name="notifications-outline" size={26} color={colors.textPrimary} />
             {needsAttention ? <View style={styles.bellDot} /> : null}
@@ -152,6 +187,22 @@ export default function HomeScreen() {
       </ScrollView>
 
       <BottomNavBar activeTab="home" bottomOffset={navBottom} />
+
+      {bellOpen ? (
+        <NotificationsPopover
+          alerts={alerts}
+          top={insets.top + spacing.sm + 48}
+          onClose={() => setBellOpen(false)}
+          onOpenItem={(item) => {
+            setBellOpen(false);
+            openItem(item);
+          }}
+          onOpenPantry={() => {
+            setBellOpen(false);
+            router.replace('/pantry');
+          }}
+        />
+      ) : null}
     </View>
   );
 }

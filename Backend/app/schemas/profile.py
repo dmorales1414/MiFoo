@@ -38,7 +38,8 @@ class Me(CamelModel):
     display_name: Optional[str] = None
     avatar_url: Optional[str] = None
     phone: Optional[str] = None
-    push_notifications_enabled: bool = True
+    # None = never asked. The app asks once (after the first items are added), then stores yes / no.
+    push_notifications_enabled: Optional[bool] = None
     created_at: datetime
 
 

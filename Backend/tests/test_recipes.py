@@ -181,3 +181,182 @@ def test_ingredient_suggestions(world):
     assert c.get("/ingredients/suggest?q=zzzzqq", headers=h).json() == []
     assert c.get("/ingredients/suggest?q=", headers=h).status_code == 422
     assert len(c.get("/ingredients/suggest?q=e", headers=h).json()) <= 8
+
+
+# ---- overview ----------------------------------------------------------------------------
+OVERVIEW = {"prepMinutes": 20, "cookMinutes": 50, "servings": "5 - 8", "caloriesPerServing": 160}
+
+
+def test_overview_is_saved_and_optional(world):
+    c, _, h = world
+    plain = c.post("/recipes", headers=h, json=PASTA).json()
+    assert plain["prepMinutes"] is None and plain["servings"] is None and plain["caloriesPerServing"] is None
+    r = c.post("/recipes", headers=h, json={**PASTA, **OVERVIEW})
+    assert r.status_code == 201, r.text
+    body = r.json()
+    assert (body["prepMinutes"], body["cookMinutes"], body["servings"], body["caloriesPerServing"]) == (20, 50, "5 - 8", 160)
+    # replacing without the overview clears it; blank servings count as none
+    again = c.put(f"/recipes/{body['id']}", headers=h, json={**PASTA, "servings": "  "}).json()
+    assert again["prepMinutes"] is None and again["servings"] is None
+
+
+@pytest.mark.parametrize("bad", [{"prepMinutes": -1}, {"cookMinutes": 99999}, {"caloriesPerServing": -5}, {"servings": "x" * 21}])
+def test_overview_limits(world, bad):
+    c, _, h = world
+    assert c.post("/recipes", headers=h, json={**PASTA, **bad}).status_code == 422
+
+
+# ---- sharing and saving ------------------------------------------------------------------
+@pytest.fixture
+def two(world):
+    c, db, h = world
+    other = bearer(signup(c, email="b@example.com", username="bob_b", displayName="Bob Baker"))
+    return c, db, h, other
+
+
+def make_shared(c, h, **extra):
+    rid = c.post("/recipes", headers=h, json={**PASTA, **extra}).json()["id"]
+    r = c.post(f"/recipes/{rid}/share", headers=h)
+    assert r.status_code == 200 and r.json()["isShared"] is True
+    return rid
+
+
+def test_share_and_unshare_toggle_the_feed(two):
+    c, db, h, other = two
+    rid = c.post("/recipes", headers=h, json=PASTA).json()["id"]
+    assert c.get("/recipes/shared", headers=other).json() == []  # not shared yet
+    assert c.get(f"/recipes/{rid}", headers=other).status_code == 404
+
+    assert c.post(f"/recipes/{rid}/share", headers=h).json()["isShared"] is True
+    feed = c.get("/recipes/shared", headers=other).json()
+    assert [m["id"] for m in feed] == [rid]
+    assert feed[0]["isMine"] is False and feed[0]["authorName"] == "Daniel Morales" and feed[0]["isSaved"] is False
+    assert c.get(f"/recipes/{rid}", headers=other).status_code == 200  # read-only view works
+
+    assert c.delete(f"/recipes/{rid}/share", headers=h).json()["isShared"] is False
+    assert c.get("/recipes/shared", headers=other).json() == []
+    assert c.get(f"/recipes/{rid}", headers=other).status_code == 404
+
+
+def test_feed_includes_your_own_marked_as_yours_and_searches_titles(two):
+    c, _, h, other = two
+    make_shared(c, h)
+    make_shared(c, other, title="Tomato Soup")
+    mine = c.get("/recipes/shared", headers=h).json()
+    assert {m["title"]: m["isMine"] for m in mine} == {"Garlic Pasta": True, "Tomato Soup": False}
+    assert [m["title"] for m in c.get("/recipes/shared?q=soup", headers=h).json()] == ["Tomato Soup"]
+    assert c.get("/recipes/shared?q=zzz", headers=h).json() == []
+    assert c.get("/recipes/shared?q=100%25", headers=h).json() == []  # % is a plain character, not a wildcard
+
+
+def test_feed_pages(two):
+    c, _, h, _ = two
+    for n in range(3):
+        make_shared(c, h, title=f"Meal {n}")
+    assert len(c.get("/recipes/shared?limit=2", headers=h).json()) == 2
+    assert len(c.get("/recipes/shared?limit=2&offset=2", headers=h).json()) == 1
+
+
+def test_pantry_match_in_the_feed_uses_the_viewers_pantry(two):
+    c, _, h, other = two
+    make_shared(c, h)
+    add_item(c, other, "Spaghetti", LATER)
+    assert c.get("/recipes/shared", headers=other).json()[0]["ingredientsOwned"] == 1
+    assert c.get("/recipes/shared", headers=h).json()[0]["ingredientsOwned"] == 0
+
+
+def test_only_the_owner_can_share_edit_or_delete(two):
+    c, _, h, other = two
+    rid = make_shared(c, h)
+    assert c.post(f"/recipes/{rid}/share", headers=other).status_code == 404
+    assert c.delete(f"/recipes/{rid}/share", headers=other).status_code == 404
+    assert c.put(f"/recipes/{rid}", headers=other, json=PASTA).status_code == 404
+    assert c.delete(f"/recipes/{rid}", headers=other).status_code == 404
+    assert c.put(f"/recipes/{rid}/photo", headers=other, json={"imageBase64": "AAAA"}).status_code == 404
+
+
+def test_save_adds_a_reference_to_your_meals(two):
+    c, db, h, other = two
+    rid = make_shared(c, h, **OVERVIEW)
+    r = c.post(f"/recipes/{rid}/save", headers=other)
+    assert r.status_code == 200 and r.json()["isSaved"] is True and r.json()["isMine"] is False
+    c.post(f"/recipes/{rid}/save", headers=other)  # saving twice is harmless
+    assert len(db.tables["saved_recipes"]) == 1 and len(db.tables["recipes"]) == 1  # no copy was made
+
+    mine = c.get("/recipes", headers=other).json()
+    assert len(mine) == 1 and mine[0]["isSaved"] is True and mine[0]["authorName"] == "Daniel Morales"
+    assert mine[0]["prepMinutes"] == 20
+    # the owner sees how many people saved it
+    assert c.get(f"/recipes/{rid}", headers=h).json()["saveCount"] == 1
+    assert c.get("/recipes", headers=h).json()[0]["saveCount"] == 1
+
+    assert c.delete(f"/recipes/{rid}/save", headers=other).status_code == 204
+    assert c.get("/recipes", headers=other).json() == []
+    assert c.get(f"/recipes/{rid}", headers=h).json()["saveCount"] == 0
+
+
+def test_cannot_save_your_own_or_an_unshared_meal(two):
+    c, _, h, other = two
+    own = make_shared(c, h)
+    assert c.post(f"/recipes/{own}/save", headers=h).status_code == 400
+    private = c.post("/recipes", headers=h, json=PASTA).json()["id"]
+    assert c.post(f"/recipes/{private}/save", headers=other).status_code == 404
+
+
+def test_unsharing_hides_saved_meals_and_sharing_again_brings_them_back(two):
+    c, db, h, other = two
+    rid = make_shared(c, h)
+    c.post(f"/recipes/{rid}/save", headers=other)
+    c.delete(f"/recipes/{rid}/share", headers=h)
+    assert c.get("/recipes", headers=other).json() == []
+    assert len(db.tables["saved_recipes"]) == 1  # the reference is kept
+    c.post(f"/recipes/{rid}/share", headers=h)
+    assert [m["id"] for m in c.get("/recipes", headers=other).json()] == [rid]
+
+
+def test_deleting_a_shared_meal_removes_it_everywhere(two):
+    c, db, h, other = two
+    rid = make_shared(c, h)
+    c.post(f"/recipes/{rid}/save", headers=other)
+    assert c.delete(f"/recipes/{rid}", headers=h).status_code == 204
+    assert c.get("/recipes", headers=other).json() == []
+    assert c.get("/recipes/shared", headers=other).json() == []
+    assert c.get(f"/recipes/{rid}", headers=other).status_code == 404
+
+
+def test_saved_meals_count_for_suggestions_and_can_be_cooked(two):
+    c, _, h, other = two
+    rid = make_shared(c, h)
+    c.post(f"/recipes/{rid}/save", headers=other)
+    add_item(c, other, "Garlic", SOON)
+    top = c.get("/recipes", headers=other).json()[0]
+    assert top["usesExpiringSoon"] == ["Garlic"]
+    item_id = c.get("/items", headers=other).json()[0]["id"]
+    r = c.post(f"/recipes/{rid}/cook", headers=other, json={"items": [{"itemId": item_id, "amount": 1}]})
+    assert r.status_code == 200 and r.json()["removed"] == 1  # uses the cook's own pantry
+
+
+# ---- suggestions of shared meals you have not saved ---------------------------------------
+def test_suggested_shared_meals(two):
+    c, db, h, other = two
+    add_item(c, other, "Garlic", SOON)
+    rid = make_shared(c, h)  # PASTA uses garlic
+    got = c.get("/recipes/suggested", headers=other).json()
+    assert [m["id"] for m in got] == [rid] and got[0]["usesExpiringSoon"] == ["Garlic"]
+    assert got[0]["authorName"] == "Daniel Morales" and got[0]["isSaved"] is False
+
+    assert c.get("/recipes/suggested", headers=h).json() == []  # never your own meals
+
+    assert c.post(f"/recipes/{rid}/save", headers=other).status_code in (200, 201)
+    assert c.get("/recipes/suggested", headers=other).json() == []  # saved: it is in Your Meals now
+
+    c.delete(f"/recipes/{rid}/save", headers=other)
+    c.delete(f"/recipes/{rid}/share", headers=h)
+    assert c.get("/recipes/suggested", headers=other).json() == []  # unshared: gone
+
+
+def test_suggestions_skip_meals_that_do_not_fit_the_pantry(two):
+    c, db, h, other = two
+    make_shared(c, h)  # other has no pantry, so nothing fits
+    assert c.get("/recipes/suggested", headers=other).json() == []
+    assert c.get("/recipes/suggested", headers={}).status_code == 401

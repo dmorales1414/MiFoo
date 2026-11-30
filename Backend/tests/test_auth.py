@@ -110,7 +110,7 @@ def test_me_get_and_update(world):
     me = c.get("/me", headers=h).json()
     assert me["username"] == "dan_m" and me["displayName"] == "Daniel Morales"
     assert me["email"] == "dan@example.com" and me["phone"] is None
-    assert me["pushNotificationsEnabled"] is True
+    assert me["pushNotificationsEnabled"] is None
 
     r = c.patch("/me", headers=h, json={"phone": "(555) 123-4567", "pushNotificationsEnabled": False, "displayName": "Dan"})
     assert r.status_code == 200

@@ -81,6 +81,45 @@ create table if not exists public.recipe_ingredients (
 );
 create index if not exists recipe_ingredients_recipe_idx on public.recipe_ingredients (recipe_id);
 
+-- Added with the Shared Meals feature.
+--   overview: prep_minutes, cook_minutes, servings (text, so "5 - 8" works), calories_per_serving
+--             (all optional)
+--   is_shared / shared_at: the owner shared this meal on the Shared Meals tab
+-- Old recipes get no overview and is_shared = false, so nothing changes for them.
+alter table public.recipes add column if not exists prep_minutes integer;
+alter table public.recipes add column if not exists cook_minutes integer;
+alter table public.recipes add column if not exists servings text;
+alter table public.recipes add column if not exists calories_per_serving integer;
+alter table public.recipes add column if not exists is_shared boolean not null default false;
+alter table public.recipes add column if not exists shared_at timestamptz;
+
+do $$
+begin
+  if not exists (select 1 from pg_constraint where conname = 'recipes_overview_check') then
+    alter table public.recipes
+      add constraint recipes_overview_check check (
+        (prep_minutes is null or prep_minutes between 0 and 14400)
+        and (cook_minutes is null or cook_minutes between 0 and 14400)
+        and (servings is null or char_length(servings) between 1 and 20)
+        and (calories_per_serving is null or calories_per_serving between 0 and 10000)
+      );
+  end if;
+end $$;
+
+-- The Shared Meals feed lists shared meals newest first.
+create index if not exists recipes_shared_idx on public.recipes (shared_at desc) where is_shared;
+
+-- A user saving someone else's shared meal. It is only a REFERENCE (no copy of the recipe):
+-- if the owner unshares the meal it disappears from the saver's list (the row stays, so it
+-- comes back if the owner shares it again); if the owner deletes it, the row goes with it.
+create table if not exists public.saved_recipes (
+  user_id    uuid not null references auth.users(id) on delete cascade,
+  recipe_id  uuid not null references public.recipes(id) on delete cascade,
+  saved_at   timestamptz not null default now(),
+  primary key (user_id, recipe_id)
+);
+create index if not exists saved_recipes_recipe_idx on public.saved_recipes (recipe_id);
+
 -- Recipe photos. Public bucket (the app shows them with a plain image URL); file names
 -- contain the user id and a random part. Only the backend uploads, with the secret key.
 insert into storage.buckets (id, name, public)
@@ -113,8 +152,14 @@ create table if not exists public.profile_private (
   id                          uuid primary key references auth.users(id) on delete cascade,
   email                       text,
   phone                       text check (phone is null or char_length(phone) between 7 and 20),
-  push_notifications_enabled  boolean not null default true
+  -- NULL = never asked. The app asks once after the user has added food, then stores true / false.
+  push_notifications_enabled  boolean
 );
+
+-- Existing databases: reminders are now opt-in. Allow NULL and make new accounts start unasked.
+-- (People who already have it on keep it on. Run this once; it is safe to run again.)
+alter table public.profile_private alter column push_notifications_enabled drop not null;
+alter table public.profile_private alter column push_notifications_enabled drop default;
 
 -- ---------------------------------------------------------------------------
 -- Row Level Security: on for every table, so the publishable key can never read
@@ -123,6 +168,7 @@ create table if not exists public.profile_private (
 alter table public.items              enable row level security;
 alter table public.recipes            enable row level security;
 alter table public.recipe_ingredients enable row level security;
+alter table public.saved_recipes      enable row level security;  -- and NO policies: backend only
 alter table public.profiles           enable row level security;
 alter table public.profile_private    enable row level security;  -- and NO policies: backend only
 
@@ -138,7 +184,7 @@ create policy "users update own profile"
 
 -- Table privileges. The backend's secret key uses the service_role Postgres role:
 -- it skips RLS but still needs privileges.
-grant all on public.items, public.recipes, public.recipe_ingredients,
+grant all on public.items, public.recipes, public.recipe_ingredients, public.saved_recipes,
              public.profiles, public.profile_private to service_role;
 grant select, update on public.profiles to authenticated;
 revoke all on public.profile_private from anon, authenticated;

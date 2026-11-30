@@ -28,6 +28,17 @@ export interface RecipeSummary {
   canMakeNow: boolean; // every ingredient is in the pantry
   usesExpiringSoon: string[]; // names of pantry items this meal would use up
   matchedItemIds: string[]; // ids of the stored items its ingredients match (Item Info screen)
+  // Overview: any of these can be missing
+  prepMinutes: number | null;
+  cookMinutes: number | null;
+  servings: string | null; // text, so "5 - 8" works
+  caloriesPerServing: number | null;
+  // Sharing
+  isShared: boolean; // the owner put it on the Shared Meals tab
+  isMine: boolean; // false for someone else's meal that you saved or are browsing
+  isSaved: boolean; // you saved this shared meal (only for meals that are not yours)
+  authorName: string | null; // who made it; null when it is yours
+  saveCount: number; // how many people saved your shared meal (only filled for your own)
 }
 
 export interface Recipe extends RecipeSummary {
@@ -40,6 +51,10 @@ export interface RecipeInput {
   title: string;
   ingredients: { name: string; quantity: number; unit: string | null }[];
   steps: string[];
+  prepMinutes: number | null;
+  cookMinutes: number | null;
+  servings: string | null;
+  caloriesPerServing: number | null;
 }
 
 export interface IngredientSuggestion {

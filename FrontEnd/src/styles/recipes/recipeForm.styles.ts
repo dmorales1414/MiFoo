@@ -191,4 +191,37 @@ export const styles = themedStyles(() => StyleSheet.create({
   },
   unitRowSelected: { backgroundColor: colors.primarySoft },
   unitRowText: { fontSize: 16, color: colors.textPrimary },
+
+  // ---- overview (prep time, cook time, servings, calories) ----
+  overviewGroup: { gap: 6 },
+  overviewLabel: { fontSize: 13, fontWeight: '700', color: colors.textPrimary },
+  overviewRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  overviewInput: {
+    minWidth: 64,
+    height: 44,
+    borderRadius: radii.md,
+    backgroundColor: colors.background,
+    borderWidth: 1,
+    borderColor: colors.border,
+    textAlign: 'center',
+    fontSize: 16,
+    color: colors.textPrimary,
+    paddingHorizontal: spacing.sm,
+  },
+  overviewInputError: { borderColor: colors.danger },
+  overviewUnitStatic: { fontSize: 15, color: colors.textSecondary, paddingHorizontal: spacing.xs },
+  overviewHint: { fontSize: 12, color: colors.textSecondary },
+
+  // ---- share and save buttons in the header ----
+  // A shared meal's button glows: soft blue fill, blue ring and a blue halo.
+  roundChipOn: {
+    backgroundColor: colors.primarySoft,
+    borderWidth: 2,
+    borderColor: colors.primary,
+    shadowColor: colors.primary,
+    shadowOpacity: 0.7,
+    shadowRadius: 10,
+    shadowOffset: { width: 0, height: 0 },
+    elevation: 8,
+  },
 }));

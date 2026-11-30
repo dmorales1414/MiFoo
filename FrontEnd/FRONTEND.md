@@ -491,3 +491,29 @@ Removed files: `components/ItemSection.tsx`, `styles/itemSection.styles.ts`.
 **Manual entry dates:** the expiration date is now a text box. Type digits and the slashes are added (`12312026` -> `12/31/2026`). The calendar button on the right opens the picker and fills the box. Impossible dates (`02/30/2026`) show a red message and count as "no date". If the date-picker native module is missing from the installed build, the calendar button is hidden and typing still works.
 
 **Fix (Nov 25, later): some colors did not change when switching Light / Dark.** Cause: React Compiler (on by default in new Expo projects, `"reactCompiler": true` under `experiments` in `app.json`) skips redrawing parts of a screen whose inputs did not change. The theme colors are read from outside the component, so the compiler did not see them change. Fix: every component file that uses theme colors starts with `'use no memo';`, which tells the compiler to leave that file alone. **Put the same first line in any new file that uses `styles` or `colors`.** (Alternative: set `reactCompiler` to `false` in `app.json`.)
+
+## 15. Overview and Shared Meals (added Nov 29)
+
+**Overview.** A meal can have an optional Overview: prep time, cook time, servings (text, so `5 - 8` works) and calories per serving. Times are stored in minutes (max 14400); calories max 10000. The Create / Edit form has the editor (`OverviewEditor`); `OverviewGrid` draws the 2 x 2 block on the recipe screen (only if something is filled in) and on Shared Meals cards (missing values show `-- --`).
+
+**Sharing.** The owner of a meal sees a share icon on the recipe screen. Tapping it asks "Share this meal?"; once shared the icon glows, and tapping it asks "Unshare this meal?" (it shows how many people saved it). Shared meals appear on the Shared Meals tab (20 per page, search is done by the server) as photo cards with the author and the overview.
+
+**Saving.** Anyone can open a shared meal (read-only, "Created by X") and tap the star to save it. A saved meal is only a reference: it shows in Your Meals with a green corner and star plus "Created By X", and it cannot be edited. Cooking it uses the viewer's own pantry. The Filter sheet on Your Meals has a Source filter (All / Mine / Saved).
+
+**Rules I chose.**
+- Unshare: the meal disappears from everyone who saved it and from the feed. Their saved link is kept, so sharing again brings it back.
+- Delete: the meal and every saved link are removed. The delete pop-up says how many people it affects.
+- Only the owner can edit, delete, change the photo, share or unshare.
+- Suggestions: the Home carousel also shows shared meals by other people that you have not saved, if they use food about to expire or you can already make them (`GET /recipes/suggested`). Their card says "Shared by X"; open one and tap the star to save it.
+
+**Database.** Re-run `Backend/sql/schema.sql` in Supabase (adds overview columns, `is_shared`, `saved_recipes`) and redeploy Render before using the new app. New endpoints: `GET /recipes/shared`, `POST/DELETE /recipes/{id}/share`, `POST/DELETE /recipes/{id}/save`.
+
+The large "Meals" and "Pantry" titles were removed.
+
+## 16. Bell pop-up and opt-in reminders (added Nov 29)
+
+**Bell.** Tapping the bell on Home opens a pop-up (same style as the + menu) listing food that is expired or about to expire (`components/NotificationsPopover.tsx`, same rule as the reminders: Urgent and Use soon). Tap a row to open the item; "Open Pantry" goes to the Pantry. The red dot shows only for alerts you have not seen: opening the pop-up stores a signature of the current alerts (`services/seenAlerts.ts`), and the dot returns only when the set changes. Meals do not create alerts yet.
+
+**Reminders are opt-in.** New accounts have `push_notifications_enabled = NULL` (never asked), which counts as off. After the person has added some food, Home asks once ("Get expiration reminders?"). Turn on shows the phone permission pop-up; Not now is saved as off, so there is no nagging. The Profile switch can change it any time. If an old database still has the column default `true`, run the new lines at the bottom of the `profile_private` section of `schema.sql`.
+
+The "Send a test notification" button was removed from Profile (and `sendTestNotification` from `services/notifications.ts`).

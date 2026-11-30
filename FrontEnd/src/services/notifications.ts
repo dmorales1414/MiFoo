@@ -144,24 +144,3 @@ export async function syncRemindersFromServer(enabled: boolean): Promise<SyncRes
 export function cancelReminders(): Promise<SyncResult> {
   return syncExpiryReminders([], false);
 }
-
-// "Send a test notification" button: arrives in 5 seconds so you can check the whole setup.
-export async function sendTestNotification(): Promise<'sent' | 'denied' | 'unavailable'> {
-  const n = N;
-  if (!n) return 'unavailable';
-  try {
-    await ensureChannel(n);
-    if (!(await ensurePermission(n, true))) return 'denied';
-    await n.scheduleNotificationAsync({
-      content: { title: 'MiFoo test', body: 'Expiration reminders are working.' },
-      trigger: {
-        type: n.SchedulableTriggerInputTypes.DATE,
-        date: new Date(Date.now() + 5000),
-        channelId: CHANNEL_ID,
-      },
-    });
-    return 'sent';
-  } catch {
-    return 'unavailable';
-  }
-}

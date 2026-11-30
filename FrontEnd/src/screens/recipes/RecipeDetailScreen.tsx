@@ -14,12 +14,14 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { PrimaryButton, TextLink } from '../../components/Buttons';
 import { CookSheet } from '../../components/recipes/CookSheet';
+import { OverviewGrid } from '../../components/recipes/OverviewGrid';
+import { hasOverview } from '../../features/recipes/overview';
 import { RecipeForm } from '../../components/recipes/RecipeForm';
 import { RecipeHeader } from '../../components/recipes/RecipeHeader';
 import { formatQuantity } from '../../features/recipes/quantity';
 import { saveRecipe } from '../../features/recipes/saveRecipe';
 import { useRecipeForm } from '../../features/recipes/useRecipeForm';
-import { cookRecipe, deleteRecipe, fetchRecipe } from '../../services/api';
+import { cookRecipe, deleteRecipe, fetchRecipe, saveSharedRecipe, shareRecipe, unsaveSharedRecipe, unshareRecipe } from '../../services/api';
 import { ApiError } from '../../services/api';
 import { styles as form } from '../../styles/recipes/recipeForm.styles';
 import { styles } from '../../styles/recipes/meals.styles';
@@ -43,13 +45,14 @@ export default function RecipeDetailScreen() {
   const [cookOpen, setCookOpen] = useState(false);
   const [cookBusy, setCookBusy] = useState(false);
   const [cookError, setCookError] = useState<string | null>(null);
+  const [shareBusy, setShareBusy] = useState(false);
 
   const load = useCallback(async () => {
     try {
       setRecipe(await fetchRecipe(id));
       setError(null);
     } catch (e) {
-      setError(e instanceof ApiError && e.status === 404 ? 'This meal no longer exists.' : e instanceof Error ? e.message : 'Could not load this meal.');
+      setError(e instanceof ApiError && e.status === 404 ? 'This meal is no longer available. Its owner may have unshared or deleted it.' : e instanceof Error ? e.message : 'Could not load this meal.');
     }
   }, [id]);
 
@@ -76,16 +79,101 @@ export default function RecipeDetailScreen() {
     }
   }
 
-  const editButton = recipe ? (
-    <Pressable
-      style={form.roundChip}
-      onPress={() => setEditing((v) => !v)}
-      accessibilityRole="button"
-      accessibilityLabel={editing ? 'Stop editing' : 'Edit meal'}
-    >
-      <Ionicons name={editing ? 'eye-outline' : 'create-outline'} size={22} color={editing ? colors.primaryText : colors.textPrimary} />
-    </Pressable>
+  // Run a share / save call, then show what the server now says. Writes are never retried.
+  async function runShareAction(action: () => Promise<unknown>) {
+    setShareBusy(true);
+    try {
+      await action();
+      await load();
+    } catch (e) {
+      Alert.alert('Could not update', e instanceof Error ? e.message : 'Something went wrong. Try again.');
+    } finally {
+      setShareBusy(false);
+    }
+  }
+
+  function toggleShare() {
+    if (!recipe || shareBusy) return;
+    if (!recipe.isShared) {
+      Alert.alert(
+        'Share this meal?',
+        'Anyone on MiFoo will be able to see this recipe, its photo and your name, and save it to their meals. They cannot change it. You can unshare it at any time.',
+        [
+          { text: 'Cancel', style: 'cancel' },
+          { text: 'Share', onPress: () => runShareAction(() => shareRecipe(recipe.id)) },
+        ],
+      );
+    } else {
+      const n = recipe.saveCount;
+      Alert.alert(
+        'Unshare this meal?',
+        n > 0
+          ? `${n} ${n === 1 ? 'person has' : 'people have'} saved it. It will disappear from their meals and from Shared Meals until you share it again. Your own copy stays.`
+          : 'It will be removed from Shared Meals. Your own copy stays, and you can share it again later.',
+        [
+          { text: 'Cancel', style: 'cancel' },
+          { text: 'Unshare', style: 'destructive', onPress: () => runShareAction(() => unshareRecipe(recipe.id)) },
+        ],
+      );
+    }
+  }
+
+  function toggleSave() {
+    if (!recipe || shareBusy) return;
+    if (!recipe.isSaved) {
+      runShareAction(() => saveSharedRecipe(recipe.id));
+    } else {
+      Alert.alert('Remove from your meals?', `"${recipe.title}" will be taken out of Your Meals. You can save it again from Shared Meals.`, [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Remove', style: 'destructive', onPress: () => runShareAction(() => unsaveSharedRecipe(recipe.id)) },
+      ]);
+    }
+  }
+
+  const headerButtons = recipe ? (
+    <>
+      {recipe.isMine ? (
+        <>
+          {!editing ? (
+            <Pressable
+              style={[form.roundChip, recipe.isShared && form.roundChipOn]}
+              onPress={toggleShare}
+              disabled={shareBusy}
+              accessibilityRole="button"
+              accessibilityState={{ selected: recipe.isShared }}
+              accessibilityLabel={recipe.isShared ? 'Shared. Tap to unshare' : 'Share meal'}
+            >
+              <Ionicons
+                name={recipe.isShared ? 'share-social' : 'share-social-outline'}
+                size={22}
+                color={recipe.isShared ? colors.primaryText : colors.textPrimary}
+              />
+            </Pressable>
+          ) : null}
+          <Pressable
+            style={form.roundChip}
+            onPress={() => setEditing((v) => !v)}
+            accessibilityRole="button"
+            accessibilityLabel={editing ? 'Stop editing' : 'Edit meal'}
+          >
+            <Ionicons name={editing ? 'eye-outline' : 'create-outline'} size={22} color={editing ? colors.primaryText : colors.textPrimary} />
+          </Pressable>
+        </>
+      ) : (
+        <Pressable
+          style={[form.roundChip, recipe.isSaved && form.roundChipOn]}
+          onPress={toggleSave}
+          disabled={shareBusy}
+          accessibilityRole="button"
+          accessibilityState={{ selected: recipe.isSaved }}
+          accessibilityLabel={recipe.isSaved ? 'Saved. Tap to remove from your meals' : 'Save to your meals'}
+        >
+          <Ionicons name={recipe.isSaved ? 'star' : 'star-outline'} size={22} color={recipe.isSaved ? colors.primaryText : colors.textPrimary} />
+        </Pressable>
+      )}
+    </>
   ) : null;
+  const editButton = headerButtons;
 
   const shell = (body: React.ReactNode) => (
     <View style={{ flex: 1, backgroundColor: colors.background }}>
@@ -141,6 +229,7 @@ export default function RecipeDetailScreen() {
             <Text style={styles.detailTitle} accessibilityRole="header">
               {recipe.title}
             </Text>
+            {!recipe.isMine ? <Text style={styles.detailBy}>Created by {recipe.authorName ?? 'MiFoo user'}</Text> : null}
             <View style={styles.statusRow}>
               <View style={[styles.chip, recipe.canMakeNow ? styles.chipReady : { backgroundColor: colors.field }]}>
                 <Text style={recipe.canMakeNow ? styles.chipReadyText : [styles.chipSoonText, { color: colors.textSecondary }]}>
@@ -156,6 +245,15 @@ export default function RecipeDetailScreen() {
               ) : null}
             </View>
           </View>
+
+          {hasOverview(recipe) ? (
+            <View style={{ gap: spacing.md }}>
+              <Text style={styles.sectionTitle}>Overview</Text>
+              <View style={styles.overviewCard}>
+                <OverviewGrid recipe={recipe} shortCalories />
+              </View>
+            </View>
+          ) : null}
 
           <View style={{ gap: spacing.md }}>
             <Text style={styles.sectionTitle}>Ingredients</Text>
@@ -242,7 +340,11 @@ function EditRecipe({ recipe, onSaved }: { recipe: Recipe; onSaved: (r: Recipe) 
   }
 
   function confirmDelete() {
-    Alert.alert('Delete this meal?', `"${recipe.title}" will be removed for good.`, [
+    const n = recipe.saveCount;
+    const shareNote = recipe.isShared
+      ? ` It is shared${n > 0 ? ` and ${n} ${n === 1 ? 'person has' : 'people have'} saved it, so it will disappear from their meals too` : ', so it will leave Shared Meals'}.`
+      : '';
+    Alert.alert('Delete this meal?', `"${recipe.title}" will be removed for good.${shareNote}`, [
       { text: 'Cancel', style: 'cancel' },
       {
         text: 'Delete',

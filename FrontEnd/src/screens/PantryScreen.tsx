@@ -149,10 +149,6 @@ export default function PantryScreen() {
         ]}
         ListHeaderComponent={
           <View style={{ gap: spacing.lg, marginBottom: spacing.sm }}>
-            <Text style={styles.title} accessibilityRole="header">
-              Pantry
-            </Text>
-
             <View style={styles.searchRow}>
               <View style={styles.searchBox}>
                 <Ionicons name="search" size={20} color={colors.textSecondary} />

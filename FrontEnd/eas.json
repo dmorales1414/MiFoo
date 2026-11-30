@@ -11,6 +11,7 @@
     "preview": {
       "distribution": "internal",
       "android": { "buildType": "apk" },
+      "autoIncrement": true,
       "env": { "EXPO_PUBLIC_API_URL": "https://mifoo.onrender.com" }
     },
     "production": {
