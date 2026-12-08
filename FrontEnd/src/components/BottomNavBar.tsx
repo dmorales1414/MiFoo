@@ -1,8 +1,8 @@
 'use no memo'; // see FRONTEND.md section 14: keeps Light / Dark changes from being skipped by React Compiler
 import { Ionicons } from '@expo/vector-icons';
-import type { ComponentProps } from 'react';
-import { useRouter } from 'expo-router';
-import { Pressable, Text, View } from 'react-native';
+import { useCallback, type ComponentProps } from 'react';
+import { useFocusEffect, useRouter } from 'expo-router';
+import { BackHandler, Pressable, Text, View } from 'react-native';
 
 import { styles } from '../styles/bottomNavBar.styles';
 import { CreateMenuFab } from './CreateMenuFab';
@@ -38,6 +38,17 @@ const TAB_ROUTES: Record<TabKey, '/' | '/meals' | '/pantry' | '/profile'> = {
 
 export function BottomNavBar({ activeTab, bottomOffset, onTabPress, showCreateButton = true }: BottomNavBarProps) {
   const router = useRouter();
+
+  // Android back button: on a tab screen there is nothing to go back to, so by default it would
+  // close the app. Swallow it while this screen is focused. Returning true = "handled".
+  // useFocusEffect removes the listener when you leave the screen, so back still works normally
+  // on pushed screens (Item Info, a recipe, Add item).
+  useFocusEffect(
+    useCallback(() => {
+      const sub = BackHandler.addEventListener('hardwareBackPress', () => true);
+      return () => sub.remove();
+    }, []),
+  );
 
   function handlePress(tab: TabKey) {
     onTabPress?.(tab);
