@@ -1,5 +1,5 @@
 from datetime import datetime, timezone
-from typing import Optional
+from typing import Literal, Optional
 from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
@@ -18,6 +18,7 @@ from app.schemas.recipe import (
 )
 from app.services import moderation, pantry
 
+SHARED_BEST_POOL = 200  # how many of the newest shared meals are ranked when sorting by best match
 SUGGESTION_POOL = 100  # how many of the newest shared meals are checked for suggestions
 
 router = APIRouter(prefix="/recipes", tags=["recipes"])
@@ -154,16 +155,23 @@ def shared_feed(
     q: str = Query(default="", max_length=100),
     limit: int = Query(default=20, ge=1, le=50),
     offset: int = Query(default=0, ge=0, le=5000),
+    sort: Literal["newest", "best"] = Query(default="newest"),
     user_id: UUID = Depends(get_current_user_id),
     db: Client = Depends(get_supabase),
 ):
-    """The Shared Meals feed: meals people shared (yours too), newest first, a page at a time.
-    "Pantry match" is worked out against the VIEWER's pantry."""
+    """The Shared Meals feed: meals people shared (yours too), a page at a time. sort=newest is
+    most recently shared first; sort=best ranks the newest SHARED_BEST_POOL shared meals by how
+    well they fit the VIEWER's pantry (see pantry.match_score) before paging, so page 1 really
+    holds the best matches and not just the latest shares."""
     query = db.table("recipes").select("*").eq("is_shared", True)
     text = " ".join(q.split())
     if text:
         escaped = text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
         query = query.ilike("title", f"%{escaped}%")
+    if sort == "best":
+        rows = query.order("shared_at", desc=True).limit(SHARED_BEST_POOL).execute().data
+        ranked = pantry.recommended_order(_annotate_all(db, user_id, rows))
+        return ranked[offset : offset + limit]
     rows = query.order("shared_at", desc=True).limit(offset + limit).execute().data
     rows = sorted(rows, key=lambda r: str(r.get("shared_at") or ""), reverse=True)[offset : offset + limit]
     return _annotate_all(db, user_id, rows)
@@ -203,9 +211,9 @@ def get_recipe(recipe_id: UUID, user_id: UUID = Depends(get_current_user_id), db
 def _check_content(body: RecipeIn) -> None:
     """Profanity in any text, then: the title must look like a meal and every ingredient like a food."""
     moderation.require_clean(meal_name=body.title)
-    moderation.require_clean_many("ingredients", (i.name for i in body.ingredients))
+    moderation.require_clean_many("ingredients", [i.name for i in body.ingredients])
     moderation.require_clean_many("steps", body.steps)
-    moderation.require_food("meal", [body.title])
+    moderation.require_food("meal", [body.title], field="title")
     moderation.require_food("ingredient", [i.name for i in body.ingredients])
 
 

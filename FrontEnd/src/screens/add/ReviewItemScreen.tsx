@@ -31,7 +31,7 @@ export default function ReviewItemScreen() {
   useTheme(); // draw again when Light / Dark changes
   const insets = useSafeAreaInsets();
   const { draft, update } = useAddItem();
-  const { submit, submitting, valid, errors } = useSubmitItem();
+  const { submit, submitting, valid, errors, serverNameError } = useSubmitItem();
   const [showErrors, setShowErrors] = useState(false);
   const product = draft.product;
 
@@ -97,13 +97,13 @@ export default function ReviewItemScreen() {
           <FormField
             label="Item name"
             tag={nameFromBarcode ? 'From barcode' : 'Edited'}
-            error={showErrors ? errors.itemName : undefined}
+            error={(showErrors ? errors.itemName : undefined) ?? serverNameError}
           >
             <TextField
               value={draft.itemName}
               onChangeText={(itemName) => update({ itemName })}
               placeholder="e.g. Baby Spinach"
-              hasError={showErrors && !!errors.itemName}
+              hasError={(showErrors && !!errors.itemName) || !!serverNameError}
             />
           </FormField>
 

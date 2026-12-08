@@ -35,8 +35,10 @@ export function IngredientsEditor({ form }: { form: RecipeForm }) {
 
       {form.ingredients.map((ing) => {
         const invalid = parseQuantity(ing.quantity) === null;
+        const flagged = form.problem?.key === ing.key;
         return (
-          <View key={ing.key} style={styles.ingredientRow}>
+          <View key={ing.key}>
+          <View style={[styles.ingredientRow, flagged && styles.flaggedRow]}>
             <TextInput
               style={[styles.qtyInput, invalid && styles.qtyInputError]}
               value={ing.quantity}
@@ -68,6 +70,8 @@ export function IngredientsEditor({ form }: { form: RecipeForm }) {
             >
               <Ionicons name="trash-outline" size={18} color={colors.textSecondary} />
             </Pressable>
+          </View>
+          {flagged && form.problem ? <Text style={styles.flaggedText}>{form.problem.message}</Text> : null}
           </View>
         );
       })}

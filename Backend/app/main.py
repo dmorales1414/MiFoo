@@ -5,6 +5,7 @@ from fastapi.responses import JSONResponse
 
 from app.routers import auth, health, ingredients, items, me, products, recipes
 from app.services.auth import AuthFailure
+from app.services.moderation import ContentError
 
 app = FastAPI(title="MiFoo API")
 
@@ -15,6 +16,15 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
+@app.exception_handler(ContentError)
+async def content_error(_request: Request, exc: ContentError):
+    """422 with the field to highlight: {"detail": "...", "field": "steps", "index": 2}."""
+    body: dict = {"detail": exc.detail, "field": exc.field}
+    if exc.index is not None:
+        body["index"] = exc.index
+    return JSONResponse(status_code=422, content=body)
 
 
 @app.exception_handler(AuthFailure)

@@ -1,6 +1,6 @@
 'use no memo'; // see FRONTEND.md section 14
 import { Ionicons } from '@expo/vector-icons';
-import { Modal, Pressable, ScrollView, Text } from 'react-native';
+import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { styles } from '../../styles/recipes/recipeForm.styles';
 import { colors } from '../../styles/theme';
@@ -18,8 +18,9 @@ interface Props<T extends string> {
 export function ChoiceSheet<T extends string>({ visible, title, options, selected, onSelect, onClose }: Props<T>) {
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
-      <Pressable style={styles.backdrop} onPress={onClose}>
-        <Pressable style={styles.sheet} onPress={() => {}}>
+      <View style={styles.backdrop}>
+        <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel="Close" />
+        <View style={styles.sheet}>
           <Text style={styles.sheetTitle}>{title}</Text>
           <ScrollView>
             {options.map((o) => {
@@ -41,8 +42,8 @@ export function ChoiceSheet<T extends string>({ visible, title, options, selecte
               );
             })}
           </ScrollView>
-        </Pressable>
-      </Pressable>
+        </View>
+      </View>
     </Modal>
   );
 }

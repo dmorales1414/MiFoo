@@ -44,7 +44,7 @@ Public profile data (`profiles`: username, display name, avatar) is separate fro
 
 | Check | Applies to | How |
 |---|---|---|
-| Profanity | meal name, ingredients, steps, food name and type, display name, username | `better-profanity` word filter on our server (free, no key, always on). Real foods it would flag ("Spotted Dick", "Cockles") are in `SAFE_PHRASES` |
+| Profanity | meal name, ingredients, steps, food name and type, display name, username | Our own filter (`app/services/profanity_filter.py`) on top of `better-profanity`: it undoes look-alike characters and separators (`fUc_K`, `f.u.c.k`, `f u c k`, `fuuuck`, `f*ck`, `sh1t`), then checks the word list and strong stems. Free, no key, always on. Real foods it would flag ("Spotted Dick", "shiitake") are in `SAFE_PHRASES`; words with a cooking meaning (`pot`, `chicken breast`, `jerk chicken`, `screw on the lid`) pass only in a cooking context (`SAFE_CONTEXT`): "use a large pot" passes, "lets do pot" is blocked |
 | "Is this a food?" | ingredient names, pantry item names, meal names | Words in `app/data/ingredients.py` pass instantly. Unknown names go to Claude in ONE call per save; answers are remembered in memory |
 | Photo | recipe photos (`PUT /recipes/{id}/photo`) | OpenAI moderation endpoint (free) flags sexual, graphic violent and self-harm images |
 
@@ -55,3 +55,16 @@ OPENAI_API_KEY=sk-...
 # optional: ANTHROPIC_MODEL=claude-haiku-5-5   MODERATION_TIMEOUT_SECONDS=6
 ```
 Both online checks **fail open**: no key, a timeout or an error means the entry is allowed (profanity is still blocked). Run `pip install -r requirements.txt` again (new package `better-profanity`).
+
+
+## Which field was rejected
+
+Content rejections are HTTP 422 with `{"detail": "<sentence>", "field": "steps", "index": 2}`. `field` is the form field
+(`title`, `ingredients`, `steps`, `itemName`, `displayName`, `username`); `index` is the 0-based position inside a list and
+is left out for single fields. The app uses it to light that field up in red.
+
+## Best match
+
+`app/services/pantry.py: match_score` = share of the meal's ingredients you own (0 to 1) + 0.1 per ingredient that uses food about
+to expire (at most 0.3). `GET /recipes`, `GET /recipes/suggested` and `GET /recipes/shared?sort=best` all rank by it
+(`sort=best` ranks the newest 200 shared meals before paging; the default `sort=newest` is unchanged).

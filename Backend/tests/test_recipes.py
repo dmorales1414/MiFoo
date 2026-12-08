@@ -397,3 +397,21 @@ def test_suggestions_skip_meals_that_do_not_fit_the_pantry(two):
     make_shared(c, h)  # other has no pantry, so nothing fits
     assert c.get("/recipes/suggested", headers=other).json() == []
     assert c.get("/recipes/suggested", headers={}).status_code == 401
+
+
+def test_shared_feed_best_sort_ranks_by_the_viewers_pantry(two):
+    c, _, h, other = two
+    # Oldest share fits the viewer's pantry perfectly; newer ones fit worse.
+    make_shared(c, h, title="Pantry Pasta")
+    make_shared(c, h, title="Mystery Stew", ingredients=[{"name": "dragonfruit", "quantity": 1, "unit": None}])
+    make_shared(c, h, title="Half Pasta", ingredients=[{"name": "garlic", "quantity": 1, "unit": None}, {"name": "dragonfruit", "quantity": 1, "unit": None}])
+    for name in ("Spaghetti", "Garlic", "Olive Oil"):
+        add_item(c, other, name, LATER)
+    newest = [m["title"] for m in c.get("/recipes/shared", headers=other).json()]
+    assert newest[0] == "Half Pasta"  # newest first stays the default
+    best = [m["title"] for m in c.get("/recipes/shared?sort=best", headers=other).json()]
+    assert best == ["Pantry Pasta", "Half Pasta", "Mystery Stew"]
+    # Paging keeps the ranking.
+    page2 = [m["title"] for m in c.get("/recipes/shared?sort=best&limit=2&offset=2", headers=other).json()]
+    assert page2 == ["Mystery Stew"]
+    assert c.get("/recipes/shared?sort=nonsense", headers=other).status_code == 422

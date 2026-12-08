@@ -1,6 +1,6 @@
 'use no memo'; // see FRONTEND.md section 14: keeps Light / Dark changes from being skipped by React Compiler
 import { Ionicons } from '@expo/vector-icons';
-import { Modal, Pressable, Switch, Text, View } from 'react-native';
+import { Modal, Pressable, StyleSheet, Switch, Text, View } from 'react-native';
 
 import { DEFAULT_FILTERS, type MealFilters, type SortMode, type SourceMode } from '../../features/recipes/filters';
 import { styles } from '../../styles/recipes/meals.styles';
@@ -53,8 +53,9 @@ export function MealFilterSheet({ showSource = true, visible, filters, onChange,
 
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
-      <Pressable style={styles.backdrop} onPress={onClose}>
-        <Pressable style={styles.sheet} onPress={() => {}}>
+      <View style={styles.backdrop}>
+        <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel="Close" />
+        <View style={styles.sheet}>
           <View style={styles.sheetHeader}>
             <Text style={styles.sheetTitle}>Filter meals</Text>
             <Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel="Close" hitSlop={8}>
@@ -118,8 +119,8 @@ export function MealFilterSheet({ showSource = true, visible, filters, onChange,
             <PrimaryButton label="Done" onPress={onClose} />
             <TextLink label="Reset" onPress={() => onChange(DEFAULT_FILTERS)} />
           </View>
-        </Pressable>
-      </Pressable>
+        </View>
+      </View>
     </Modal>
   );
 }

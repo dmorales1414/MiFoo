@@ -16,7 +16,7 @@ import { PrimaryButton, TextLink } from '../../components/Buttons';
 import { CookSheet } from '../../components/recipes/CookSheet';
 import { OverviewGrid } from '../../components/recipes/OverviewGrid';
 import { hasOverview } from '../../features/recipes/overview';
-import { RecipeForm } from '../../components/recipes/RecipeForm';
+import { FLAGGED_NOTE, RecipeForm } from '../../components/recipes/RecipeForm';
 import { RecipeHeader } from '../../components/recipes/RecipeHeader';
 import { formatQuantity } from '../../features/recipes/quantity';
 import { saveRecipe } from '../../features/recipes/saveRecipe';
@@ -337,7 +337,7 @@ function EditRecipe({ recipe, onSaved }: { recipe: Recipe; onSaved: (r: Recipe) 
       if (photoError) Alert.alert('Meal saved', `The photo could not be updated: ${photoError}`);
       onSaved(saved);
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Could not save your changes.');
+      setError(state.flagError(e) ? FLAGGED_NOTE : e instanceof Error ? e.message : 'Could not save your changes.');
       setBusy(false);
     }
   }

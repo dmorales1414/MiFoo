@@ -15,10 +15,17 @@ import { clearSession, getAccessToken, hasSession, refreshSession, setRefresher 
 // could not be reached at all (wrong address, backend not running, no network).
 export class ApiError extends Error {
   status: number;
-  constructor(status: number, message: string) {
+  // Set when the server says WHICH field is the problem (inappropriate language, not a food...):
+  // `field` is the form field ("title", "ingredients", "steps", "itemName", "displayName", "username")
+  // and `index` is the position inside a list (0 = first ingredient / step).
+  field?: string;
+  index?: number;
+  constructor(status: number, message: string, field?: string, index?: number) {
     super(message);
     this.name = 'ApiError';
     this.status = status;
+    this.field = field;
+    this.index = index;
   }
 }
 
@@ -79,7 +86,13 @@ async function requestOnce<T>(path: string, init: RequestInit | undefined, { aut
     // Not JSON (for example an HTML error page): fall through to the generic message.
   }
   if (!response.ok) {
-    throw new ApiError(response.status, detailToMessage(body, `Server error (${response.status}).`));
+    const where = body as { field?: unknown; index?: unknown } | null;
+    throw new ApiError(
+      response.status,
+      detailToMessage(body, `Server error (${response.status}).`),
+      typeof where?.field === 'string' ? where.field : undefined,
+      typeof where?.index === 'number' ? where.index : undefined,
+    );
   }
   return body as T;
 }
@@ -172,10 +185,16 @@ export function fetchSuggestedRecipes(): Promise<RecipeSummary[]> {
   return request<RecipeSummary[]>('/recipes/suggested');
 }
 
-// The Shared Meals feed, a page at a time (newest first). `search` matches the title.
-export function fetchSharedRecipes(search: string, offset: number, limit = 20): Promise<RecipeSummary[]> {
+// The Shared Meals feed, a page at a time. `search` matches the title. sort "best" ranks by how well
+// each meal fits YOUR pantry (before paging); "newest" is the most recently shared first.
+export function fetchSharedRecipes(
+  search: string,
+  offset: number,
+  limit = 20,
+  sort: 'best' | 'newest' = 'newest',
+): Promise<RecipeSummary[]> {
   const q = search.trim() ? `&q=${encodeURIComponent(search.trim())}` : '';
-  return request<RecipeSummary[]>(`/recipes/shared?limit=${limit}&offset=${offset}${q}`);
+  return request<RecipeSummary[]>(`/recipes/shared?limit=${limit}&offset=${offset}&sort=${sort}${q}`);
 }
 
 // Share / unshare one of your own meals.

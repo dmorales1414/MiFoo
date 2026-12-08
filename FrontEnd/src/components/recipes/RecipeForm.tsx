@@ -11,6 +11,9 @@ import { OverviewEditor } from './OverviewEditor';
 import { PhotoPicker } from './PhotoPicker';
 import { StepsEditor } from './StepsEditor';
 
+// Shown at the bottom when the server rejected one field; the field itself turns red.
+export const FLAGGED_NOTE = 'Fix the field highlighted in red to continue.';
+
 interface Props {
   form: RecipeFormState;
   submitLabel: string;
@@ -44,7 +47,7 @@ export function RecipeForm({ form, submitLabel, onSubmit, busy, error, footerExt
             </View>
           </View>
           <TextInput
-            style={styles.input}
+            style={[styles.input, form.problem?.key === 'title' && styles.flagged]}
             value={form.title}
             onChangeText={form.setTitle}
             placeholder="Name your meal"
@@ -54,6 +57,7 @@ export function RecipeForm({ form, submitLabel, onSubmit, busy, error, footerExt
             returnKeyType="done"
             accessibilityLabel="Meal title"
           />
+          {form.problem?.key === 'title' ? <Text style={styles.flaggedText}>{form.problem.message}</Text> : null}
         </View>
       </View>
 
@@ -86,7 +90,7 @@ export function RecipeForm({ form, submitLabel, onSubmit, busy, error, footerExt
 
       <View style={{ gap: spacing.md }}>
         <Text style={styles.footerHint}>{hint}</Text>
-        {error ? <Text style={styles.errorText}>{error}</Text> : null}
+        {error && (error !== FLAGGED_NOTE || form.problem) ? <Text style={styles.errorText}>{error}</Text> : null}
         <PrimaryButton label={submitLabel} onPress={onSubmit} disabled={!form.canSubmit} loading={busy} />
         {footerExtra}
       </View>

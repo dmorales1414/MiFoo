@@ -31,7 +31,7 @@ export default function MealsScreen() {
   const [filters, setFilters] = useState<MealFilters>(DEFAULT_FILTERS);
   const [filterOpen, setFilterOpen] = useState(false);
   const [tab, setTab] = useState<MealsTab>('yours');
-  const shared = useSharedRecipes(search, tab === 'shared');
+  const shared = useSharedRecipes(search, tab === 'shared', filters.sort === 'best' ? 'best' : 'newest');
 
   // Reload every time the tab is shown (a meal may have been created, edited or cooked).
   useFocusEffect(

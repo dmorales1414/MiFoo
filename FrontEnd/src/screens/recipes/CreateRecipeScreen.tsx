@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { Alert, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { RecipeForm } from '../../components/recipes/RecipeForm';
+import { FLAGGED_NOTE, RecipeForm } from '../../components/recipes/RecipeForm';
 import { RecipeHeader } from '../../components/recipes/RecipeHeader';
 import { saveRecipe } from '../../features/recipes/saveRecipe';
 import { useRecipeForm } from '../../features/recipes/useRecipeForm';
@@ -29,7 +29,8 @@ export default function CreateRecipeScreen() {
       if (photoError) Alert.alert('Meal saved', `The photo could not be uploaded: ${photoError}\n\nYou can add it again by editing the meal.`);
       router.dismissTo('/meals');
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Could not save the meal.');
+      // A rejected field turns red; its own message sits under it, so keep the bottom one short.
+      setError(form.flagError(e) ? FLAGGED_NOTE : e instanceof Error ? e.message : 'Could not save the meal.');
       setBusy(false);
     }
   }

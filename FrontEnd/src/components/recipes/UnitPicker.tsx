@@ -1,6 +1,6 @@
 'use no memo'; // see FRONTEND.md section 14: keeps Light / Dark changes from being skipped by React Compiler
 import { Ionicons } from '@expo/vector-icons';
-import { Modal, Pressable, ScrollView, Text } from 'react-native';
+import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { UNITS } from '../../features/recipes/units';
 import { styles } from '../../styles/recipes/recipeForm.styles';
@@ -19,8 +19,9 @@ export function UnitPicker({ visible, selected, onSelect, onClose }: Props) {
   const options = UNITS.some((u) => u.value === selected) ? UNITS : [...UNITS, { value: selected, label: String(selected) }];
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
-      <Pressable style={styles.backdrop} onPress={onClose}>
-        <Pressable style={styles.sheet} onPress={() => {}}>
+      <View style={styles.backdrop}>
+        <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel="Close" />
+        <View style={styles.sheet}>
           <Text style={styles.sheetTitle}>Unit</Text>
           <ScrollView>
             {options.map((u) => {
@@ -42,8 +43,8 @@ export function UnitPicker({ visible, selected, onSelect, onClose }: Props) {
               );
             })}
           </ScrollView>
-        </Pressable>
-      </Pressable>
+        </View>
+      </View>
     </Modal>
   );
 }

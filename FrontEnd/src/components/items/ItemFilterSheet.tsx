@@ -1,6 +1,6 @@
 'use no memo'; // see FRONTEND.md section 14: keeps Light / Dark changes from being skipped by React Compiler
 import { Ionicons } from '@expo/vector-icons';
-import { Modal, Pressable, ScrollView, Switch, Text, View } from 'react-native';
+import { Modal, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 
 import {
   DEFAULT_ITEM_FILTERS,
@@ -32,8 +32,9 @@ interface Props {
 export function ItemFilterSheet({ visible, filters, classifications, onChange, onSelectToRemove, onClose }: Props) {
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
-      <Pressable style={styles.backdrop} onPress={onClose}>
-        <Pressable style={styles.sheet} onPress={() => {}}>
+      <View style={styles.backdrop}>
+        <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel="Close" />
+        <View style={styles.sheet}>
           <View style={styles.header}>
             <Text style={styles.title}>Pantry settings</Text>
             <Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel="Close" hitSlop={8}>
@@ -121,8 +122,8 @@ export function ItemFilterSheet({ visible, filters, classifications, onChange, o
               <TextLink label="Reset" onPress={() => onChange(DEFAULT_ITEM_FILTERS)} />
             ) : null}
           </View>
-        </Pressable>
-      </Pressable>
+        </View>
+      </View>
     </Modal>
   );
 }

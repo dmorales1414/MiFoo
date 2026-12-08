@@ -2,7 +2,7 @@ import { router } from 'expo-router';
 import { useState } from 'react';
 import { Alert } from 'react-native';
 
-import { createItem, updateItem } from '../../services/api';
+import { ApiError, createItem, updateItem } from '../../services/api';
 import { categoryFor } from '../items/classification';
 import { useAddItem } from './AddItemContext';
 import { validateDraft } from './validation';
@@ -12,11 +12,14 @@ import { validateDraft } from './validation';
 export function useSubmitItem() {
   const { draft } = useAddItem();
   const [submitting, setSubmitting] = useState(false);
+  // A field the server rejected, with the text it rejected. It stays red until that text changes.
+  const [rejected, setRejected] = useState<{ field: string; message: string; value: string } | null>(null);
   const { valid, errors } = validateDraft(draft);
 
   const submit = async () => {
     if (!valid || submitting) return;
     setSubmitting(true);
+    setRejected(null);
     try {
       const classification = draft.classification.trim() || null;
       const fields = {
@@ -37,11 +40,18 @@ export function useSubmitItem() {
         router.dismissTo('/');
       }
     } catch (error) {
+      if (error instanceof ApiError && error.field === 'itemName') {
+        setRejected({ field: 'itemName', message: error.message, value: draft.itemName });
+        return;
+      }
       Alert.alert("Couldn't save the item", error instanceof Error ? error.message : 'Please try again.');
     } finally {
       setSubmitting(false);
     }
   };
 
-  return { submit, submitting, valid, errors };
+  // Red message for the item name when the server refused it (language / not a food).
+  const serverNameError = rejected && rejected.value === draft.itemName ? rejected.message : undefined;
+
+  return { submit, submitting, valid, errors, serverNameError };
 }

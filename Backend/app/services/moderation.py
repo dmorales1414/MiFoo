@@ -21,37 +21,61 @@ from threading import Lock
 from typing import Iterable, Literal
 
 import httpx
-from better_profanity import profanity
 from fastapi import HTTPException
 
 from app.core.config import get_settings
 from app.data.ingredients import COMMON_INGREDIENTS
+from app.services import profanity_filter
 from app.services.pantry import name_tokens
 
 log = logging.getLogger("mifoo.moderation")
 
-# Real foods and dishes the word filter would wrongly flag. Removed before checking.
-SAFE_PHRASES = ("spotted dick", "cock-a-leekie", "cock a leekie", "cockles", "cockle", "pussy willow", "faggots", "faggot")
+class ContentError(HTTPException):
+    """A 422 that also says WHICH field is the problem, so the app can light that field up red.
+    The JSON body is {"detail": "<sentence>", "field": "steps", "index": 2}; "index" is the
+    0-based position in a list (the 3rd step is index 2) and is absent for single fields."""
 
-profanity.load_censor_words()
-_SAFE = re.compile("|".join(re.escape(p) for p in SAFE_PHRASES), re.IGNORECASE)
+    def __init__(self, message: str, field: str, index: int | None = None):
+        super().__init__(status_code=422, detail=message)
+        self.field = field
+        self.index = index
+
+
+# The name each text field has in the app (what the red highlight looks for).
+FIELD_NAMES = {
+    "meal_name": "title",
+    "display_name": "displayName",
+    "username": "username",
+    "food_name": "itemName",
+    "food_type": "classification",
+}
+PHRASES = {"meal_name": "meal name", "display_name": "display name", "food_name": "food name", "food_type": "food type"}
 
 
 def has_profanity(text: str) -> bool:
-    return bool(text) and profanity.contains_profanity(_SAFE.sub(" ", text))
+    return profanity_filter.contains_profanity(text)
 
 
 def require_clean(**fields: str | None) -> None:
     """Raise 422 if any of these texts has profanity. The keyword is the field name in the message."""
     for label, value in fields.items():
         if value and has_profanity(value):
-            raise HTTPException(status_code=422, detail=f"Please remove inappropriate language from the {label.replace('_', ' ')}.")
+            raise ContentError(
+                f"Please remove inappropriate language from the {PHRASES.get(label, label.replace('_', ' '))}.",
+                FIELD_NAMES.get(label, label),
+            )
 
 
-def require_clean_many(label: str, values: Iterable[str]) -> None:
-    for v in values:
+def require_clean_many(label: str, values: Iterable[str], field: str | None = None) -> None:
+    """`label` is the plural word for the message ("ingredients", "steps"); `field` is the form field."""
+    for index, v in enumerate(values):
         if v and has_profanity(v):
-            raise HTTPException(status_code=422, detail=f"Please remove inappropriate language from the {label}.")
+            single = {"ingredients": "ingredient", "steps": "step"}.get(label, label)
+            raise ContentError(
+                f"Please remove inappropriate language from {single} {index + 1} (in the {label}).",
+                field or label,
+                index,
+            )
 
 
 # ---- food check ---------------------------------------------------------------------------
@@ -133,14 +157,18 @@ def _ask_claude(kind: Kind, names: list[str]) -> set[str] | None:
         return None
 
 
-def require_food(kind: Kind, names: Iterable[str]) -> None:
-    """Raise 422 naming the first entry that is not a food. Unknown entries are checked together."""
+def require_food(kind: Kind, names: Iterable[str], field: str | None = None) -> None:
+    """Raise 422 naming the first entry that is not a food. Unknown entries are checked together.
+    `field` is the form field to highlight; for a list (ingredients) the entry's position is sent too."""
+    names = list(names)
+    listed = kind == "ingredient"
+    position = {n.strip(): i for i, n in reversed(list(enumerate(names))) if n and n.strip()}
     cleaned = {n.strip(): _norm(n) for n in names if n and n.strip()}
     unknown: list[str] = []
     for original, norm in cleaned.items():
         cached = _cache_get(kind, norm)
         if cached is False:
-            raise _not_food(kind, original)
+            raise _not_food(kind, original, field, position[original] if listed else None)
         if cached is None and not _locally_known(original):
             unknown.append(original)
     if not unknown:
@@ -152,15 +180,16 @@ def require_food(kind: Kind, names: Iterable[str]) -> None:
         _cache_put(kind, cleaned[original], original not in invalid)
     for original in unknown:
         if original in invalid:
-            raise _not_food(kind, original)
+            raise _not_food(kind, original, field, position[original] if listed else None)
 
 
-def _not_food(kind: Kind, name: str) -> HTTPException:
+def _not_food(kind: Kind, name: str, field: str | None = None, index: int | None = None) -> HTTPException:
     shown = name if len(name) <= 40 else name[:37] + "..."
     article = "a" if kind == "item" else "an" if kind == "ingredient" else "a"
-    return HTTPException(
-        status_code=422,
-        detail=f"\"{shown}\" doesn't look like {article} {LABEL[kind]}. Check the spelling or use a different name.",
+    return ContentError(
+        f"\"{shown}\" doesn't look like {article} {LABEL[kind]}. Check the spelling or use a different name.",
+        field or {"ingredient": "ingredients", "item": "itemName", "meal": "title"}[kind],
+        index,
     )
 
 

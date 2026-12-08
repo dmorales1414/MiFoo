@@ -1,7 +1,7 @@
 'use no memo'; // see FRONTEND.md section 14: keeps Light / Dark changes from being skipped by React Compiler
 import { Ionicons } from '@expo/vector-icons';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Modal, Pressable, ScrollView, Text, View } from 'react-native';
+import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import type { RemoveEntry } from '../../hooks/useItems';
 import { styles } from '../../styles/sheets.styles';
@@ -45,8 +45,9 @@ export function RemoveItemsSheet({ visible, items, busy = false, onClose, onConf
 
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={busy ? undefined : onClose}>
-      <Pressable style={styles.backdrop} onPress={busy ? undefined : onClose}>
-        <Pressable style={styles.sheet} onPress={() => {}}>
+      <View style={styles.backdrop}>
+        <Pressable style={StyleSheet.absoluteFill} onPress={busy ? undefined : onClose} accessibilityLabel="Close" />
+        <View style={styles.sheet}>
           <View style={styles.header}>
             <Text style={styles.title}>Remove from your kitchen</Text>
             <Pressable onPress={onClose} disabled={busy} accessibilityRole="button" accessibilityLabel="Close" hitSlop={8}>
@@ -109,8 +110,8 @@ export function RemoveItemsSheet({ visible, items, busy = false, onClose, onConf
               <Text style={styles.cancelText}>Cancel</Text>
             </Pressable>
           </View>
-        </Pressable>
-      </Pressable>
+        </View>
+      </View>
     </Modal>
   );
 }

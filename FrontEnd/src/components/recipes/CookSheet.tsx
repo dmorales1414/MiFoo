@@ -1,7 +1,7 @@
 'use no memo'; // see FRONTEND.md section 14: keeps Light / Dark changes from being skipped by React Compiler
 import { Ionicons } from '@expo/vector-icons';
 import { useEffect, useMemo, useState } from 'react';
-import { Modal, Pressable, ScrollView, Text, View } from 'react-native';
+import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { styles } from '../../styles/recipes/meals.styles';
 import { colors } from '../../styles/theme';
@@ -63,8 +63,9 @@ export function CookSheet({ visible, recipe, busy, error, onConfirm, onClose }: 
 
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
-      <Pressable style={styles.backdrop} onPress={onClose}>
-        <Pressable style={[styles.sheet, { maxHeight: '80%' }]} onPress={() => {}}>
+      <View style={styles.backdrop}>
+        <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel="Close" />
+        <View style={[styles.sheet, { maxHeight: '80%' }]}>
           <View style={styles.sheetHeader}>
             <Text style={styles.sheetTitle}>What did you use?</Text>
             <Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel="Close" hitSlop={8}>
@@ -74,7 +75,7 @@ export function CookSheet({ visible, recipe, busy, error, onConfirm, onClose }: 
           <Text style={styles.optionSub}>
             Choose how many of each item you used. Items that reach 0 are removed from your kitchen.
           </Text>
-          <ScrollView>
+          <ScrollView nestedScrollEnabled showsVerticalScrollIndicator={false}>
             {rows.map(({ match, for: ingredient }) => {
               const amount = amounts[match.id] ?? 0;
               return (
@@ -121,8 +122,8 @@ export function CookSheet({ visible, recipe, busy, error, onConfirm, onClose }: 
             />
             <TextLink label="Cancel" onPress={onClose} />
           </View>
-        </Pressable>
-      </Pressable>
+        </View>
+      </View>
     </Modal>
   );
 }

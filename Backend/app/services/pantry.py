@@ -124,14 +124,27 @@ def annotate(recipe: dict, ingredient_rows: list[dict], items: list[dict], today
     }
 
 
+EXPIRING_BONUS = 0.1  # per ingredient that would use up food about to expire
+EXPIRING_BONUS_MAX = 0.3
+
+
+def match_score(s: dict) -> float:
+    """How well a meal fits the pantry right now: the share of its ingredients you already have
+    (0 to 1), plus a small bonus for using food that is about to expire. A meal you can make
+    completely scores 1.0 or more, a meal with nothing you own scores 0. Because it is a SHARE,
+    a big pantry and a small pantry are both judged fairly."""
+    total = s["ingredient_count"]
+    share = s["ingredients_owned"] / total if total else 0.0
+    if not share:
+        return 0.0
+    return share + min(len(s["uses_expiring_soon"]), 3) * EXPIRING_BONUS
+
+
 def recommended_order(summaries: list[dict]) -> list[dict]:
-    """Best suggestion first: uses the most food that is about to expire, then needs the
-    fewest shopping trips, then newest."""
+    """Best match first: the meals your pantry covers best (see match_score), then the ones that
+    use the most food about to expire, then the newest."""
     newest_first = sorted(summaries, key=lambda s: str(s["created_at"]), reverse=True)
     return sorted(
         newest_first,
-        key=lambda s: (
-            -len(s["uses_expiring_soon"]),
-            -(s["ingredients_owned"] / s["ingredient_count"] if s["ingredient_count"] else 0),
-        ),
+        key=lambda s: (-match_score(s), -len(s["uses_expiring_soon"])),
     )

@@ -33,7 +33,7 @@ export default function ManualEntryScreen() {
   const insets = useSafeAreaInsets();
   const { edit } = useLocalSearchParams<{ edit?: string }>();
   const { draft, update, reset, startFromItem } = useAddItem();
-  const { submit, submitting, valid, errors } = useSubmitItem();
+  const { submit, submitting, valid, errors, serverNameError } = useSubmitItem();
   const [showErrors, setShowErrors] = useState(false);
   const [loadingItem, setLoadingItem] = useState(!!edit);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -108,12 +108,12 @@ export default function ManualEntryScreen() {
         />
 
         <View style={styles.form}>
-          <FormField label="Item name" error={showErrors ? errors.itemName : undefined}>
+          <FormField label="Item name" error={(showErrors ? errors.itemName : undefined) ?? serverNameError}>
             <TextField
               value={draft.itemName}
               onChangeText={(itemName) => update({ itemName })}
               placeholder="e.g. Baby Spinach"
-              hasError={showErrors && !!errors.itemName}
+              hasError={(showErrors && !!errors.itemName) || !!serverNameError}
             />
           </FormField>
 

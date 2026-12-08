@@ -8,7 +8,7 @@ const PAGE = 20;
 // The Shared Meals feed. Loads 20 at a time: refresh() starts over, loadMore() adds the next
 // page (call it when the list is scrolled near the bottom). `search` is sent to the server,
 // after a short pause so every key press does not start a request.
-export function useSharedRecipes(search: string, enabled: boolean) {
+export function useSharedRecipes(search: string, enabled: boolean, sort: 'best' | 'newest' = 'newest') {
   const [items, setItems] = useState<RecipeSummary[]>([]);
   const [loaded, setLoaded] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
@@ -22,7 +22,7 @@ export function useSharedRecipes(search: string, enabled: boolean) {
     const mine = ++latest.current;
     setRefreshing(true);
     try {
-      const page = await fetchSharedRecipes(search, 0, PAGE);
+      const page = await fetchSharedRecipes(search, 0, PAGE, sort);
       if (mine !== latest.current) return;
       setItems(page);
       setHasMore(page.length === PAGE);
@@ -36,14 +36,14 @@ export function useSharedRecipes(search: string, enabled: boolean) {
         setRefreshing(false);
       }
     }
-  }, [search]);
+  }, [search, sort]);
 
   const loadMore = useCallback(async () => {
     if (loadingMore || refreshing || !hasMore || !loaded) return;
     const mine = latest.current;
     setLoadingMore(true);
     try {
-      const page = await fetchSharedRecipes(search, items.length, PAGE);
+      const page = await fetchSharedRecipes(search, items.length, PAGE, sort);
       if (mine !== latest.current) return;
       // Skip anything already in the list (a meal shared while you were scrolling shifts the pages).
       setItems((list) => {
@@ -56,9 +56,9 @@ export function useSharedRecipes(search: string, enabled: boolean) {
     } finally {
       setLoadingMore(false);
     }
-  }, [search, items.length, loadingMore, refreshing, hasMore, loaded]);
+  }, [search, sort, items.length, loadingMore, refreshing, hasMore, loaded]);
 
-  // Start over when the search text changes (after a pause) or the tab is opened.
+  // Start over when the search text or the sort changes (after a pause) or the tab is opened.
   useEffect(() => {
     if (!enabled) return;
     const timer = setTimeout(refresh, search.trim() ? 350 : 0);

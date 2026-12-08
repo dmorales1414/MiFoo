@@ -8,6 +8,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AuthTextField } from '../../components/auth/AuthTextField';
 import { PrimaryButton } from '../../components/Buttons';
 import { useAuth } from '../../features/auth/AuthContext';
+import { ApiError } from '../../services/api';
 import {
   displayNameError,
   emailError,
@@ -34,6 +35,8 @@ export default function SignUpScreen() {
   const [touched, setTouched] = useState(false); // show field errors only after the first try
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // The server refused a field (inappropriate language): red under that field until it is edited.
+  const [rejected, setRejected] = useState<{ field: 'displayName' | 'username'; message: string; value: string } | null>(null);
   const [confirmNotice, setConfirmNotice] = useState(false);
 
   const errors = {
@@ -43,7 +46,11 @@ export default function SignUpScreen() {
     password: passwordError(password),
   };
   const hasErrors = Object.values(errors).some(Boolean);
-  const show = (key: keyof typeof errors) => (touched ? errors[key] : undefined);
+  const serverFor = (field: 'displayName' | 'username', value: string) =>
+    rejected && rejected.field === field && rejected.value === value ? rejected.message : undefined;
+  const show = (key: keyof typeof errors) =>
+    (touched ? errors[key] : undefined) ??
+    (key === 'displayName' ? serverFor('displayName', displayName) : key === 'username' ? serverFor('username', username) : undefined);
 
   async function submit() {
     if (busy) return;
@@ -51,6 +58,7 @@ export default function SignUpScreen() {
     if (hasErrors) return;
     setBusy(true);
     setError(null);
+    setRejected(null);
     try {
       const signedIn = await signUp({
         email: email.trim(),
@@ -61,7 +69,11 @@ export default function SignUpScreen() {
       // Signed in: the route guard moves to Home by itself. Otherwise show the notice below.
       if (!signedIn) setConfirmNotice(true);
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Could not create the account.');
+      if (e instanceof ApiError && (e.field === 'displayName' || e.field === 'username')) {
+        setRejected({ field: e.field, message: e.message, value: e.field === 'displayName' ? displayName : username });
+      } else {
+        setError(e instanceof Error ? e.message : 'Could not create the account.');
+      }
     } finally {
       setBusy(false);
     }

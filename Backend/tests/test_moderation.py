@@ -138,3 +138,44 @@ def test_photo_check_fails_open_and_flags(monkeypatch):
     def boom(*a, **k): raise RuntimeError("down")
     monkeypatch.setattr(moderation.httpx, "post", boom)
     moderation.require_safe_photo(b"x", "image/png")  # outage: allowed
+
+
+# ---- sneaky spellings, field info, profile ----------------------------------------------------
+def test_sneaky_spellings_are_blocked_in_names_and_recipes(world):
+    c, h = world
+    for name in ("fUc_K", "f.u.c.k", "fuuuck", "sh1t", "f u c k"):
+        r = c.patch("/me", headers=h, json={"displayName": name})
+        assert r.status_code == 422 and r.json()["field"] == "displayName", name
+    r = c.patch("/me", headers=h, json={"username": "FuckYou99"})
+    assert r.status_code == 422 and r.json()["field"] == "username"
+    assert signup(c, email="y@example.com", username="b1tch_boy").status_code == 422
+    assert signup(c, email="y@example.com", username="okay_user", displayName="f*cking idiot").status_code == 422
+    # A normal change still works.
+    assert c.patch("/me", headers=h, json={"displayName": "Dani M"}).status_code == 200
+
+
+def test_pot_is_allowed_in_a_cooking_context_only(world):
+    c, h = world
+    ok = {**PASTA, "steps": ["Use a large pot to boil the pasta.", "Pour the sauce into the pot.", "Serve from the pot."]}
+    assert c.post("/recipes", headers=h, json=ok).status_code == 201
+    bad = {**PASTA, "steps": ["Boil the pasta.", "Lets do pot"]}
+    r = c.post("/recipes", headers=h, json=bad)
+    assert r.status_code == 422 and r.json()["field"] == "steps" and r.json()["index"] == 1
+
+
+def test_rejections_say_which_field(world, claude):
+    c, h = world
+    r = c.post("/recipes", headers=h, json={**PASTA, "title": "fUck pasta"})
+    assert r.json() == {"detail": "Please remove inappropriate language from the meal name.", "field": "title"}
+    ings = [{"name": "garlic", "quantity": 1, "unit": None}, {"name": "sh1t", "quantity": 1, "unit": None}]
+    r = c.post("/recipes", headers=h, json={**PASTA, "ingredients": ings})
+    assert r.json()["field"] == "ingredients" and r.json()["index"] == 1
+    r = c.post("/recipes", headers=h, json={**PASTA, "steps": ["ok", "fine", "f_u_c_k this"]})
+    assert r.json()["field"] == "steps" and r.json()["index"] == 2
+    r = c.post("/items", headers=h, json={**ITEM, "itemName": "b!tch bread"})
+    assert r.json()["field"] == "itemName"
+    ings = [{"name": "garlic", "quantity": 1, "unit": None}, {"name": "Blorptastic", "quantity": 1, "unit": None}]
+    r = c.post("/recipes", headers=h, json={**PASTA, "ingredients": ings})
+    assert r.status_code == 422 and r.json()["field"] == "ingredients" and r.json()["index"] == 1
+    r = c.post("/items", headers=h, json={**ITEM, "itemName": "Blorptastic"})
+    assert r.json()["field"] == "itemName" and "index" not in r.json()

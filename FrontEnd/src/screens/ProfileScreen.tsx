@@ -8,6 +8,7 @@ import {
   Modal,
   Pressable,
   ScrollView,
+  StyleSheet,
   Switch,
   Text,
   View,
@@ -18,6 +19,7 @@ import { AuthTextField } from '../components/auth/AuthTextField';
 import { BottomNavBar } from '../components/BottomNavBar';
 import { PrimaryButton, TextLink } from '../components/Buttons';
 import { useAuth } from '../features/auth/AuthContext';
+import { ApiError } from '../services/api';
 import { displayNameError, MAX_DISPLAY_NAME, phoneError, usernameError } from '../features/auth/validation';
 import {
   requestNotificationPermission,
@@ -217,6 +219,8 @@ function EditProfileSheet({ visible, me, onClose }: { visible: boolean; me: Me; 
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [touched, setTouched] = useState(false);
+  // The server refused a field (inappropriate language): red under it until that text is edited.
+  const [rejected, setRejected] = useState<{ field: 'displayName' | 'username'; message: string; value: string } | null>(null);
 
   // Start from the saved values every time the sheet opens.
   useEffect(() => {
@@ -225,6 +229,7 @@ function EditProfileSheet({ visible, me, onClose }: { visible: boolean; me: Me; 
       setUsername(me.username ?? '');
       setPhone(me.phone ?? '');
       setError(null);
+      setRejected(null);
       setTouched(false);
     }
   }, [visible, me]);
@@ -234,6 +239,8 @@ function EditProfileSheet({ visible, me, onClose }: { visible: boolean; me: Me; 
     username: usernameError(username),
     phone: phoneError(phone),
   };
+  const serverFor = (field: 'displayName' | 'username', value: string) =>
+    rejected && rejected.field === field && rejected.value === value ? rejected.message : undefined;
 
   async function save() {
     setTouched(true);
@@ -247,11 +254,16 @@ function EditProfileSheet({ visible, me, onClose }: { visible: boolean; me: Me; 
 
     setBusy(true);
     setError(null);
+    setRejected(null);
     try {
       await updateMe(changes);
       onClose();
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Could not save your changes.');
+      if (e instanceof ApiError && (e.field === 'displayName' || e.field === 'username')) {
+        setRejected({ field: e.field, message: e.message, value: e.field === 'displayName' ? displayName : username });
+      } else {
+        setError(e instanceof Error ? e.message : 'Could not save your changes.');
+      }
     } finally {
       setBusy(false);
     }
@@ -260,8 +272,9 @@ function EditProfileSheet({ visible, me, onClose }: { visible: boolean; me: Me; 
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
       <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding">
-        <Pressable style={styles.backdrop} onPress={onClose}>
-          <Pressable style={styles.sheet} onPress={() => {}}>
+        <View style={styles.backdrop}>
+          <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel="Close" />
+          <View style={styles.sheet}>
             <Text style={styles.sheetTitle}>Edit profile</Text>
             <AuthTextField
               label="Name"
@@ -269,7 +282,7 @@ function EditProfileSheet({ visible, me, onClose }: { visible: boolean; me: Me; 
               onChangeText={setDisplayName}
               maxLength={MAX_DISPLAY_NAME}
               autoCapitalize="words"
-              error={touched ? errors.displayName : undefined}
+              error={(touched ? errors.displayName : undefined) ?? serverFor('displayName', displayName)}
             />
             <AuthTextField
               label="Username"
@@ -278,7 +291,7 @@ function EditProfileSheet({ visible, me, onClose }: { visible: boolean; me: Me; 
               maxLength={30}
               autoCapitalize="none"
               autoCorrect={false}
-              error={touched ? errors.username : undefined}
+              error={(touched ? errors.username : undefined) ?? serverFor('username', username)}
             />
             <AuthTextField
               label="Phone (optional)"
@@ -294,8 +307,8 @@ function EditProfileSheet({ visible, me, onClose }: { visible: boolean; me: Me; 
               <PrimaryButton label="Save" onPress={save} loading={busy} />
               <TextLink label="Cancel" onPress={onClose} />
             </View>
-          </Pressable>
-        </Pressable>
+          </View>
+        </View>
       </KeyboardAvoidingView>
     </Modal>
   );

@@ -12,7 +12,8 @@ export function StepsEditor({ form }: { form: RecipeForm }) {
   return (
     <View style={{ gap: 10 }}>
       {form.steps.map((step, index) => (
-        <View key={step.key} style={styles.stepCard}>
+        <View key={step.key}>
+        <View style={[styles.stepCard, form.problem?.key === step.key && styles.flagged]}>
           <Text style={styles.stepNumber}>{index + 1}.</Text>
           <TextInput
             style={styles.stepInput}
@@ -32,9 +33,11 @@ export function StepsEditor({ form }: { form: RecipeForm }) {
             <Ionicons name="close-circle" size={20} color={colors.textPlaceholder} />
           </Pressable>
         </View>
+        {form.problem?.key === step.key ? <Text style={styles.flaggedText}>{form.problem.message}</Text> : null}
+        </View>
       ))}
 
-      <View style={styles.addStepCard}>
+      <View style={[styles.addStepCard, form.problem?.key === 'input' && styles.flagged]}>
         <TextInput
           style={styles.stepInput}
           value={form.stepInput}
@@ -53,6 +56,7 @@ export function StepsEditor({ form }: { form: RecipeForm }) {
           <Ionicons name="add" size={20} color={colors.primaryText} />
         </Pressable>
       </View>
+      {form.problem?.key === 'input' ? <Text style={styles.flaggedText}>{form.problem.message}</Text> : null}
     </View>
   );
 }

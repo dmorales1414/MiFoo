@@ -169,6 +169,10 @@ export const styles = themedStyles(() => StyleSheet.create({
 
   // ---- footer ----
   footerHint: { fontSize: 13, color: colors.textSecondary, textAlign: 'center' },
+  // A field the server rejected (inappropriate language, not a food...): red until it is edited.
+  flagged: { borderWidth: 2, borderColor: colors.danger, backgroundColor: colors.dangerSoft },
+  flaggedRow: { borderWidth: 2, borderColor: colors.danger, backgroundColor: colors.dangerSoft, borderRadius: radii.md, padding: 4 },
+  flaggedText: { fontSize: 13, fontWeight: '600', color: colors.dangerSoftText, marginTop: 4 },
   errorText: { fontSize: 14, color: colors.dangerText, textAlign: 'center' },
 
   // ---- unit picker sheet ----

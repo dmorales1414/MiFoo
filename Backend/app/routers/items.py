@@ -24,7 +24,7 @@ def _check_item_text(name: str | None, classification: str | None) -> None:
     """No profanity in the name or the kind of food, and the name must look like a food."""
     moderation.require_clean(food_name=name, food_type=classification)
     if name:
-        moderation.require_food("item", [name])
+        moderation.require_food("item", [name], field="itemName")
 
 
 @router.get("", response_model=list[Item], response_model_by_alias=True)

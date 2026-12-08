@@ -1,5 +1,6 @@
 import { useCallback, useMemo, useRef, useState } from 'react';
 
+import { ApiError } from '../../services/api';
 import type { PickedPhoto } from '../../services/photoPicker';
 import type { Recipe, RecipeInput } from '../../types/recipe';
 import { cleanServingsInput, parseCalories, parseServings, parseTime, timeToDraft, type TimeDraft } from './overview';
@@ -35,7 +36,15 @@ export function useRecipeForm(initial?: Recipe) {
   const counter = useRef(0);
   const nextKey = () => `k${counter.current++}`;
 
-  const [title, setTitle] = useState(initial?.title ?? '');
+  // The one field the server rejected (inappropriate language, not a food...). It is drawn in red
+  // until the person edits it. `key` is an ingredient/step key, or "title" / "input" (the add-step box).
+  const [problem, setProblem] = useState<{ key: string; message: string } | null>(null);
+  const clearProblem = useCallback((key: string) => setProblem((p) => (p && p.key === key ? null : p)), []);
+  const [title, setTitleRaw] = useState(initial?.title ?? '');
+  const setTitle = useCallback((text: string) => {
+    setTitleRaw(text);
+    setProblem((p) => (p && p.key === 'title' ? null : p));
+  }, []);
   const [ingredients, setIngredients] = useState<IngredientDraft[]>(() =>
     (initial?.ingredients ?? []).map((i) => ({
       key: nextKey(),
@@ -47,7 +56,11 @@ export function useRecipeForm(initial?: Recipe) {
   const [steps, setSteps] = useState<StepDraft[]>(() =>
     (initial?.steps ?? []).map((text) => ({ key: nextKey(), text })),
   );
-  const [stepInput, setStepInput] = useState('');
+  const [stepInput, setStepInputRaw] = useState('');
+  const setStepInput = useCallback((text: string) => {
+    setStepInputRaw(text);
+    setProblem((p) => (p && p.key === 'input' ? null : p));
+  }, []);
   // Overview (all optional)
   const [prep, setPrep] = useState<TimeDraft>(() => timeToDraft(initial?.prepMinutes));
   const [cook, setCook] = useState<TimeDraft>(() => timeToDraft(initial?.cookMinutes));
@@ -70,9 +83,11 @@ export function useRecipeForm(initial?: Recipe) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   const updateIngredient = useCallback((key: string, patch: Partial<IngredientDraft>) => {
+    if (patch.name !== undefined) clearProblem(key);
     setIngredients((list) => list.map((i) => (i.key === key ? { ...i, ...patch } : i)));
   }, []);
   const removeIngredient = useCallback((key: string) => {
+    clearProblem(key);
     setIngredients((list) => list.filter((i) => i.key !== key));
   }, []);
 
@@ -88,11 +103,37 @@ export function useRecipeForm(initial?: Recipe) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [stepInput]);
   const updateStep = useCallback((key: string, text: string) => {
+    clearProblem(key);
     setSteps((list) => list.map((s) => (s.key === key ? { ...s, text } : s)));
   }, []);
   const removeStep = useCallback((key: string) => {
+    clearProblem(key);
     setSteps((list) => list.filter((s) => s.key !== key));
   }, []);
+
+  // ---- the server rejected a field ----
+  // Call with whatever the save threw. Returns true when it pointed at a field of this form (the
+  // field is now red), so the screen can show the message without a pop-up.
+  const flagError = useCallback(
+    (e: unknown): boolean => {
+      if (!(e instanceof ApiError) || !e.field) return false;
+      let key: string | null = null;
+      if (e.field === 'title') key = 'title';
+      else if (e.field === 'ingredients' && e.index !== undefined) key = ingredients[e.index]?.key ?? null;
+      else if (e.field === 'steps' && e.index !== undefined) {
+        // The server counts the saved steps and then the text typed in the add-step box.
+        const all = [
+          ...steps.map((s) => ({ key: s.key, text: cleanStep(s.text) })),
+          ...stepInput.split('\n').map((t) => ({ key: 'input', text: cleanStep(t) })),
+        ].filter((s) => s.text);
+        key = all[e.index]?.key ?? null;
+      }
+      if (!key) return false;
+      setProblem({ key, message: e.message });
+      return true;
+    },
+    [ingredients, steps, stepInput],
+  );
 
   // ---- what is still missing ----
   const pendingSteps = stepInput.split('\n').map(cleanStep).filter(Boolean);
@@ -142,6 +183,7 @@ export function useRecipeForm(initial?: Recipe) {
     photo, setPhoto,
     prep, setPrep, cook, setCook, servings, setServings, calories, setCalories,
     missing, badAmounts, badOverview, canSubmit, toInput,
+    problem, flagError,
   };
 }
 
