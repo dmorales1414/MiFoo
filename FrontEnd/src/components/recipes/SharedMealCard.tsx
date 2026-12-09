@@ -1,7 +1,8 @@
 'use no memo'; // see FRONTEND.md section 14
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
-import { Image, Pressable, Text, View } from 'react-native';
+import { Image } from 'expo-image';
+import { Pressable, Text, View } from 'react-native';
 
 import { styles } from '../../styles/recipes/meals.styles';
 import { colors } from '../../styles/theme';
@@ -22,7 +23,7 @@ export function SharedMealCard({ recipe }: { recipe: RecipeSummary }) {
     >
       <View>
         {recipe.imageUrl ? (
-          <Image source={{ uri: recipe.imageUrl }} style={styles.shareHero} resizeMode="cover" />
+          <Image source={{ uri: recipe.imageUrl }} style={styles.shareHero} contentFit="cover" cachePolicy="memory-disk" transition={150} />
         ) : (
           <View style={[styles.shareHero, styles.shareHeroEmpty]}>
             <Ionicons name="restaurant-outline" size={34} color={colors.textPlaceholder} />

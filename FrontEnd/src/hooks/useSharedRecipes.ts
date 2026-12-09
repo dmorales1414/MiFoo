@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
+import { dataCache } from '../services/dataCache';
 import { fetchSharedRecipes } from '../services/api';
 import type { RecipeSummary } from '../types/recipe';
 
@@ -9,8 +10,8 @@ const PAGE = 20;
 // page (call it when the list is scrolled near the bottom). `search` is sent to the server,
 // after a short pause so every key press does not start a request.
 export function useSharedRecipes(search: string, enabled: boolean, sort: 'best' | 'newest' = 'newest') {
-  const [items, setItems] = useState<RecipeSummary[]>([]);
-  const [loaded, setLoaded] = useState(false);
+  const [items, setItems] = useState<RecipeSummary[]>(dataCache.shared[sort] ?? []);
+  const [loaded, setLoaded] = useState(dataCache.shared[sort] !== undefined);
   const [refreshing, setRefreshing] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
   const [hasMore, setHasMore] = useState(true);
@@ -25,6 +26,7 @@ export function useSharedRecipes(search: string, enabled: boolean, sort: 'best' 
       const page = await fetchSharedRecipes(search, 0, PAGE, sort);
       if (mine !== latest.current) return;
       setItems(page);
+      if (!search.trim()) dataCache.shared[sort] = page; // only the plain feed is kept
       setHasMore(page.length === PAGE);
       setError(null);
     } catch (e) {

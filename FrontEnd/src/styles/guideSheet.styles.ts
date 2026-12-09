@@ -1,9 +1,9 @@
 import { StyleSheet } from 'react-native';
 
-import { colors, radii, spacing } from './theme';
+import { colors, radii, spacing, themedStyles } from './theme';
 
 // Shared by every "i" guide sheet (Home, Pantry, Meals).
-export const guideStyles = StyleSheet.create({
+export const guideStyles = themedStyles(() => StyleSheet.create({
   // The grey "i" button. `round` is the small circle used on Home next to the bell.
   button: {
     width: 52,
@@ -36,4 +36,4 @@ export const guideStyles = StyleSheet.create({
   iconBlue: { backgroundColor: colors.primarySoft },
   rowTitle: { fontSize: 15, fontWeight: '700', color: colors.textPrimary, marginBottom: 2 },
   rowBody: { fontSize: 14, lineHeight: 20, color: colors.textSecondary },
-});
+}));

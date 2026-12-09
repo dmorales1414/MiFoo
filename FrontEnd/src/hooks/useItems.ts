@@ -2,6 +2,7 @@ import { useCallback, useRef, useState } from 'react';
 
 import { sampleItems } from '../data/sampleData';
 import { fetchItems, removeItemAmount } from '../services/api';
+import { dataCache } from '../services/dataCache';
 import { cacheItems } from '../services/itemCache';
 import type { Item } from '../types/item';
 
@@ -16,17 +17,18 @@ export interface RemoveEntry {
 }
 
 export function useItems() {
-  const [items, setItems] = useState<Item[]>([]);
+  const [items, setItems] = useState<Item[]>(dataCache.items ?? []); // start from the last list, refresh in the background
   const [usingSample, setUsingSample] = useState(false);
-  const [loaded, setLoaded] = useState(false); // true once the first load (real or sample) finished
+  const [loaded, setLoaded] = useState(dataCache.items !== null); // true once the first load (real or sample) finished
   const [offlineReason, setOfflineReason] = useState<string | null>(null);
-  const hasLoadedRealData = useRef(false);
+  const hasLoadedRealData = useRef(dataCache.items !== null);
 
   const refresh = useCallback(async () => {
     try {
       const data = await fetchItems();
       hasLoadedRealData.current = true;
       cacheItems(data);
+      dataCache.items = data;
       setItems(data);
       setUsingSample(false);
       setLoaded(true);

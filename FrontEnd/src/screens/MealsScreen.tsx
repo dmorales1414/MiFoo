@@ -128,7 +128,7 @@ export default function MealsScreen() {
                   style={styles.searchInput}
                   value={search}
                   onChangeText={setSearch}
-                  placeholder={tab === 'shared' ? 'Search Shared Meals' : 'Search Meals'}
+                  placeholder={tab === 'shared' ? 'Search Meals' : 'Search Meals'}
                   placeholderTextColor={colors.textPlaceholder}
                   autoCapitalize="none"
                   autoCorrect={false}

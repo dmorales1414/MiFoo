@@ -15,6 +15,7 @@ import { LOCATION_TABS, type LocationFilter } from '../features/items/locations'
 import { useItems } from '../hooks/useItems';
 import { useRecipes } from '../hooks/useRecipes';
 import { useMealUpdateNotifications, useNotificationOptIn, useReminderSync } from '../hooks/useReminderSync';
+import { dataCache } from '../services/dataCache';
 import { fetchSuggestedRecipes } from '../services/api';
 import { loadSeenAlerts, saveSeenAlerts } from '../services/seenAlerts';
 import { alertSignature, buildAlerts, NotificationsPopover } from '../components/NotificationsPopover';
@@ -50,12 +51,15 @@ export default function HomeScreen() {
 
   // Shared meals by other people that fit your pantry (not saved yet). Best effort: if it
   // fails the carousel simply shows your own meals.
-  const [suggested, setSuggested] = useState<RecipeSummary[]>([]);
+  const [suggested, setSuggested] = useState<RecipeSummary[]>(dataCache.suggested ?? []);
   useFocusEffect(
     useCallback(() => {
       let live = true;
       fetchSuggestedRecipes()
-        .then((r) => live && setSuggested(r))
+        .then((r) => {
+          dataCache.suggested = r;
+          if (live) setSuggested(r);
+        })
         .catch(() => live && setSuggested([]));
       return () => {
         live = false;

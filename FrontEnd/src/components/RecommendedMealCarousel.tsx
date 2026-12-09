@@ -1,8 +1,8 @@
 'use no memo'; // see FRONTEND.md section 14: keeps Light / Dark changes from being skipped by React Compiler
+import { Image } from 'expo-image';
 import { useRef } from 'react';
 import {
   Animated,
-  Image,
   Pressable,
   Text,
   View,
@@ -73,7 +73,7 @@ export function RecommendedMealCarousel({
           accessibilityLabel={item.title}
         >
           {item.image ? (
-            <Image source={item.image} style={styles.image} resizeMode="cover" />
+            <Image source={item.image} style={styles.image} contentFit="cover" cachePolicy="memory-disk" transition={150} />
           ) : (
             <View style={[styles.image, styles.placeholder]} />
           )}

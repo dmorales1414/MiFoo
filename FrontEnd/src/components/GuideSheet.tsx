@@ -3,6 +3,7 @@ import { Ionicons } from '@expo/vector-icons';
 import type { ComponentProps } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
+import { useTheme } from '../features/theme/ThemeContext';
 import { guideStyles as styles } from '../styles/guideSheet.styles';
 import { colors } from '../styles/theme';
 
@@ -17,6 +18,7 @@ export interface GuideRow {
 
 // The grey "i" button that opens a guide. `round` is the small version for Home's top row.
 export function GuideButton({ onPress, label, round }: { onPress: () => void; label: string; round?: boolean }) {
+  useTheme(); // draw again when Light / Dark changes
   return (
     <Pressable
       style={[styles.button, round && styles.buttonRound]}
@@ -41,6 +43,7 @@ export function GuideSheet({
   title: string;
   rows: GuideRow[];
 }) {
+  useTheme(); // draw again when Light / Dark changes
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
       <View style={styles.backdrop}>

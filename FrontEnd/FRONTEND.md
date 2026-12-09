@@ -539,3 +539,7 @@ The "Send a test notification" button was removed from Profile (and `sendTestNot
 - **At least 3 different ingredients per meal** (`features/recipes/limits.ts: MIN_INGREDIENTS`). The recipe form says how many you have so far and will not save until there are 3 (capitals and spaces do not make an ingredient "different"). Meals made before this rule keep working, but cannot be shared until edited, and are never suggested to other people.
 - **At most 5 shared meals per account** (`MAX_SHARED_MEALS`). The Share dialog says so; at the limit the server answers 409 and the app shows "Share limit reached". Unsharing a meal frees a slot.
 - The server enforces both (`Backend/app/schemas/recipe.py`: `MIN_INGREDIENTS`, `MAX_SHARED_MEALS`). Change the numbers in both places.
+
+## Speed: remembered lists (added Dec 8)
+
+`src/services/dataCache.ts` keeps the last items, meals, suggested meals and the first page of the Shared Meals feed in memory. `useItems`, `useRecipes`, `useSharedRecipes` and Home's suggestions start from it, so a screen opens already filled and the fresh data swaps in quietly. It is cleared on log out (`clearItemCache`). Meal photos use `expo-image` with `cachePolicy="memory-disk"`, so a photo is downloaded once. `REQUEST_TIMEOUT_MS` is 20 seconds so a sleeping free Render server can wake up before the app gives up.

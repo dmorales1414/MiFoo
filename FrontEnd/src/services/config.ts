@@ -8,4 +8,4 @@
 // Anything named EXPO_PUBLIC_* ships inside the app, so never put secrets in it.
 export const API_URL = (process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:8000').replace(/\/+$/, '');
 
-export const REQUEST_TIMEOUT_MS = 10_000;
+export const REQUEST_TIMEOUT_MS = 20_000; // long enough for a sleeping free-tier server to wake up

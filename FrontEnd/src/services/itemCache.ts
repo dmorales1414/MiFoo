@@ -1,4 +1,5 @@
 import type { Item } from '../types/item';
+import { clearDataCache } from './dataCache';
 
 // The last copy of each item the app received. Item Info shows it the moment you tap an item
 // (no waiting, no spinner), then loads the fresh copy from the server in the background.
@@ -23,4 +24,5 @@ export function forgetItem(id: string): void {
 // Log out: the next person must not see this user's items.
 export function clearItemCache(): void {
   cache.clear();
+  clearDataCache();
 }
