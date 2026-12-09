@@ -15,6 +15,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { BottomNavBar } from '../components/BottomNavBar';
 import { ItemRow } from '../components/ItemRow';
+import { GuideButton } from '../components/GuideSheet';
+import { PantryGuideSheet } from '../components/items/PantryGuideSheet';
 import { ItemFilterSheet } from '../components/items/ItemFilterSheet';
 import { RemoveItemsSheet } from '../components/items/RemoveItemsSheet';
 import { RemoveSelectedButton } from '../components/RemoveSelectedButton';
@@ -47,6 +49,7 @@ export default function PantryScreen() {
   const [location, setLocation] = useState<LocationFilter>('all');
   const [filters, setFilters] = useState<ItemFilters>(DEFAULT_ITEM_FILTERS);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [guideOpen, setGuideOpen] = useState(false);
 
   // "Select items to remove" mode.
   const [selecting, setSelecting] = useState(false);
@@ -178,6 +181,7 @@ export default function PantryScreen() {
                 <Ionicons name="options-outline" size={22} color={colors.primaryText} />
                 {itemFiltersActive(filters) ? <View style={styles.settingsDot} /> : null}
               </Pressable>
+              <GuideButton onPress={() => setGuideOpen(true)} label="How Pantry works" />
             </View>
 
             <SegmentedTabs options={LOCATION_TABS} value={location} onChange={setLocation} />
@@ -219,6 +223,7 @@ export default function PantryScreen() {
 
       <BottomNavBar activeTab="pantry" bottomOffset={navBottom} showCreateButton={!selecting} />
 
+      <PantryGuideSheet visible={guideOpen} onClose={() => setGuideOpen(false)} />
       <ItemFilterSheet
         visible={settingsOpen}
         filters={filters}

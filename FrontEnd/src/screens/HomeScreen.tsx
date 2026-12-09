@@ -5,6 +5,8 @@ import { ActivityIndicator, Pressable, ScrollView, Text, View } from 'react-nati
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { BottomNavBar } from '../components/BottomNavBar';
+import { GuideButton } from '../components/GuideSheet';
+import { HomeGuideSheet } from '../components/HomeGuideSheet';
 import { ItemRow } from '../components/ItemRow';
 import { RecommendedMealCarousel } from '../components/RecommendedMealCarousel';
 import { SegmentedTabs } from '../components/SegmentedTabs';
@@ -98,6 +100,7 @@ export default function HomeScreen() {
   const alerts = useMemo(() => buildAlerts(items, recipes), [items, recipes]);
   const signature = useMemo(() => alertSignature(alerts), [alerts]);
   const [bellOpen, setBellOpen] = useState(false);
+  const [guideOpen, setGuideOpen] = useState(false);
   const [seen, setSeen] = useState<string | null | undefined>(undefined); // undefined = still loading
   useEffect(() => {
     loadSeenAlerts().then(setSeen);
@@ -125,6 +128,7 @@ export default function HomeScreen() {
         }}
       >
         <View style={styles.topRow}>
+          <GuideButton round onPress={() => setGuideOpen(true)} label="How Home works" />
           <Pressable
             style={styles.bell}
             onPress={openBell}
@@ -189,6 +193,7 @@ export default function HomeScreen() {
       </ScrollView>
 
       <BottomNavBar activeTab="home" bottomOffset={navBottom} />
+      <HomeGuideSheet visible={guideOpen} onClose={() => setGuideOpen(false)} />
 
       {bellOpen ? (
         <NotificationsPopover

@@ -27,6 +27,8 @@ export const styles = themedStyles(() => StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  // Blue share icon on a meal of yours that is shared.
+  chipShared: { backgroundColor: colors.primarySoft, paddingHorizontal: 7, alignItems: 'center', justifyContent: 'center' },
   filterDot: {
     position: 'absolute',
     top: 10,

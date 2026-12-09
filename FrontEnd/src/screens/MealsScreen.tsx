@@ -4,7 +4,9 @@ import { useCallback, useMemo, useState } from 'react';
 import { ActivityIndicator, FlatList, Pressable, RefreshControl, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { GuideButton } from '../components/GuideSheet';
 import { BottomNavBar } from '../components/BottomNavBar';
+import { MealsGuideSheet } from '../components/recipes/MealsGuideSheet';
 import { MealFilterSheet } from '../components/recipes/MealFilterSheet';
 import { MealRow } from '../components/recipes/MealRow';
 import { SegmentedTabs } from '../components/SegmentedTabs';
@@ -30,6 +32,7 @@ export default function MealsScreen() {
   const [search, setSearch] = useState('');
   const [filters, setFilters] = useState<MealFilters>(DEFAULT_FILTERS);
   const [filterOpen, setFilterOpen] = useState(false);
+  const [guideOpen, setGuideOpen] = useState(false);
   const [tab, setTab] = useState<MealsTab>('yours');
   const shared = useSharedRecipes(search, tab === 'shared', filters.sort === 'best' ? 'best' : 'newest');
 
@@ -147,6 +150,7 @@ export default function MealsScreen() {
                 <Ionicons name="options-outline" size={22} color={colors.primaryText} />
                 {filtersActive(filters) ? <View style={styles.filterDot} /> : null}
               </Pressable>
+              <GuideButton onPress={() => setGuideOpen(true)} label="How Meals works" />
             </View>
             <SegmentedTabs options={MEALS_TABS} value={tab} onChange={setTab} />
             {tab === 'shared' && shared.error && shared.items.length > 0 ? (
@@ -168,6 +172,11 @@ export default function MealsScreen() {
       />
 
       <BottomNavBar activeTab="meals" bottomOffset={navBottom} />
+      <MealsGuideSheet
+        visible={guideOpen}
+        onClose={() => setGuideOpen(false)}
+        sharedCount={recipes.filter((r) => r.isMine && r.isShared).length}
+      />
       <MealFilterSheet
         showSource={tab === 'yours'}
         visible={filterOpen}

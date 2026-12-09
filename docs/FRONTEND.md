@@ -373,7 +373,8 @@ Home hides it while you are removing items (`showCreateButton={false}`). `AddIte
 | `src/features/recipes/useRecipeForm.ts` | All form state (title, ingredients, steps, photo) + what is missing |
 | `src/features/recipes/saveRecipe.ts` | Create/replace the meal, then upload/remove the photo |
 | `src/features/recipes/{filters,quantity,units,useIngredientSearch}.ts` | Filter/sort rules, "1/2" parsing, unit list, debounced ingredient search |
-| `src/components/recipes/*` | RecipeForm, IngredientsEditor, StepsEditor, PhotoPicker, UnitPicker, MealRow, MealFilterSheet, CookSheet |
+| `src/components/GuideSheet.tsx`, `HomeGuideSheet.tsx`, `items/PantryGuideSheet.tsx` | The grey "i" guide sheets: one shared `GuideSheet` plus a `GuideButton`; each screen only supplies its rows of text |
+| `src/components/recipes/*` | RecipeForm, IngredientsEditor, StepsEditor, PhotoPicker, UnitPicker, MealRow, MealFilterSheet, MealsGuideSheet, CookSheet |
 | `src/services/photoPicker.ts` | Wrapper for `expo-image-picker` (safe if the native module is missing) |
 
 **How meals and your stored items interact** (matching is done by the backend, by ingredient name, see `backend/app/services/pantry.py`):

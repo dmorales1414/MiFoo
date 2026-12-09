@@ -33,6 +33,8 @@ export function MealRow({ recipe }: { recipe: RecipeSummary }) {
   const soon = recipe.usesExpiringSoon;
   // A shared meal someone else made that you saved: green corner with a star, and the author's name.
   const saved = !recipe.isMine;
+  // A meal of yours that is on the Shared Meals tab right now: blue share icon next to the tags.
+  const sharing = recipe.isMine && recipe.isShared;
   return (
     <Pressable
       style={styles.row}
@@ -61,14 +63,21 @@ export function MealRow({ recipe }: { recipe: RecipeSummary }) {
           {saved ? <Text style={styles.createdBy}>{`  Created By ${recipe.authorName ?? 'MiFoo user'}`}</Text> : null}
         </Text>
         <PantryMatchChip owned={recipe.ingredientsOwned} total={recipe.ingredientCount} />
-        {soon.length > 0 ? (
+        {soon.length > 0 || sharing ? (
           <View style={styles.chipRow}>
+            {sharing ? (
+              <View style={[styles.chip, styles.chipShared]} accessibilityLabel="Shared">
+                <Ionicons name="share-social" size={13} color={colors.primaryText} />
+              </View>
+            ) : null}
+            {soon.length > 0 ? (
             <View style={[styles.chip, styles.chipSoon]}>
               <Text style={styles.chipSoonText} numberOfLines={1}>
                 Uses {soon.slice(0, 2).join(', ')}
                 {soon.length > 2 ? ` +${soon.length - 2}` : ''}
               </Text>
             </View>
+            ) : null}
           </View>
         ) : null}
       </View>
