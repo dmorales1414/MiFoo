@@ -22,10 +22,12 @@ export function useSubmitItem() {
     setRejected(null);
     try {
       const classification = draft.classification.trim() || null;
+      const category = categoryFor(classification);
       const fields = {
         itemName: draft.itemName.trim(),
-        category: categoryFor(classification),
-        expirationDate: draft.expirationDate,
+        category,
+        // Produce, Home Cooked and Street Food never carry a date (the server drops it anyway).
+        expirationDate: category === 'packaged' ? draft.expirationDate : null,
         quantity: draft.quantity,
         location: draft.location,
         classification,

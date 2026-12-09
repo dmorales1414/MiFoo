@@ -139,7 +139,7 @@ What stays **inline** in components (not in the style files):
 
 | File | What it holds |
 |---|---|
-| `item.ts` | `Item` (matches the Item class in the UML diagram; `expirationDate` is `null` for produce without a date), `NewItem` (what the app sends to create one), `ItemCategory` (`'packaged' \| 'produce'`), `ExpiryStatus`, and `Meal`. |
+| `item.ts` | `Item` (matches the Item class in the UML diagram; `expirationDate` is `null` for produce, home cooked and street food), `NewItem` (what the app sends to create one), `ItemCategory` (`'packaged' \| 'produce' \| 'home_cooked' \| 'street_food'`), `ExpiryStatus`, and `Meal`. |
 | `product.ts` | `ProductSuggestion`: what the backend returns for a scanned barcode. |
 
 ### `src/utils/`
@@ -157,7 +157,7 @@ Status thresholds live at the top of `expiry.ts`:
 - `USE_SOON_MAX_DAYS = 5`, so **3–5 days** is **Use soon**
 - **6 days or more** is **Safe**
 
-**Produce without an expiration date** is shown by how long it has been stored (`PRODUCE_USE_SOON_AFTER_DAYS = 5`, `PRODUCE_URGENT_AFTER_DAYS = 7`). Those two numbers are **placeholders**: set them to your own rules.
+**Produce, Home Cooked and Street Food never expire.** They have no expiration date and no Urgent / Use soon / Safe status: they are tracked by how long they have been stored and always show the plain gray card (`statusColors.none`). The app reminds you every `STORED_INTERVAL_DAYS` days: **7 for Produce, 1 for Home Cooked and Street Food** (`src/utils/expiry.ts`; the server has the same numbers in `Backend/app/schemas/item.py: REMINDER_EVERY_DAYS`). The kind comes from the Classification field (`features/items/classification.ts: trackedCategoryFor`); the three chips are Produce, Home Cooked and Street Food.
 
 Why `parseISODate` exists: `new Date('2026-10-21')` is read as UTC midnight, which shows up as **Oct 20** in US time zones. The helper builds the date from its parts in local time. Always use it instead of `new Date('YYYY-MM-DD')`.
 
@@ -202,7 +202,7 @@ Home "+"  ->  Scan barcode  ->  Confirm item  ->  Scan date  ->  Review  ->  Add
 |---|---|---|
 | Item name | `items.item_name` | Required, up to 200 characters |
 | "Add to": Food Items / Produce Items | `items.category` = `packaged` / `produce` | Barcode items start as Food Items |
-| Expiration date | `items.expiration_date` | **Required for Food Items, optional for Produce** (the database enforces the same) |
+| Expiration date | `items.expiration_date` | **Required for packaged food. Not used (hidden) for Produce, Home Cooked and Street Food**; the server clears it |
 | Quantity | `items.quantity` | 1 to 99 (the database only requires 1 or more) |
 | (not on screen) | `items.user_id`, `items.date_added` | Filled in by the backend |
 
@@ -288,7 +288,7 @@ Public and school Wi-Fi often blocks phones from reaching computers on the same 
 | Font | System font is used. The design looks like Inter. |
 | Meal images | Gray placeholders. Add photos to `assets/images` and set `image: require(...)` in `sampleData.ts`. |
 | Carousel | Approximates Figma (center card larger, sides shrink). Cards do not overlap like the design. |
-| Produce rows | Produce with an expiration date shows it. Produce without one shows "Stored N days" (thresholds are placeholders, see section 2). |
+| Produce / Home Cooked / Street Food rows | Gray card, "N Days In" (no badge, no date). |
 | Bottom nav bar | Visual only. `BottomNavBar` is drawn by `HomeScreen`. Once the Meals / Pantry / Profile screens exist, move the tab bar into `_layout.tsx` using expo-router tabs. |
 | Add item | Built (section 3). The OCR date reading has not been tested on real packaging yet; tune `parseExpirationDate.ts` if a label format is missed. |
 | Who is the user? | The backend currently saves every item under one test user (`DEV_USER_ID` in `backend/.env`). Login is not built yet. |
@@ -322,7 +322,7 @@ These folders are part of the architecture but **do not exist yet**. Do not assu
 | Where the backend is | `EXPO_PUBLIC_API_URL` in `.env` (read in `src/services/config.ts`) |
 | What the add-item screens say | The matching file in `src/screens/add/` |
 | Which dates the scanner understands | `src/utils/parseExpirationDate.ts` |
-| Produce "stored N days" cutoffs | `PRODUCE_USE_SOON_AFTER_DAYS` / `PRODUCE_URGENT_AFTER_DAYS` in `src/utils/expiry.ts` |
+| How often stored-time reminders come | `STORED_INTERVAL_DAYS` in `src/utils/expiry.ts` (produce 7, home cooked 1, street food 1) |
 
 ---
 
@@ -410,7 +410,7 @@ No server, Firebase or Expo push service needed, and it works offline. Works in 
 **When** (all in `src/utils/reminders.ts`, easy to change):
 - 9:00 AM local time (`REMINDER_HOUR`), 3 days before, 1 day before, and on the day (`DAYS_BEFORE = [3, 1, 0]`)
 - items on the same day are combined into ONE notification ("Milk, Eggs and 2 more expire tomorrow")
-- produce with no date: one "Check your produce" reminder 5 days after it was added
+- produce: "Check your produce" at 9:00 AM every 7th day it has been stored (next 4 are planned); home cooked and street food: "Leftovers check" at 9:00 AM every day (next 7 are planned). Items on the same day share one notification, with how long each has been stored. The plan is rebuilt whenever the app opens or items change
 - at most 60 are scheduled (phones limit this), soonest first
 
 **How it stays correct:** `services/notifications.ts` cancels everything and schedules again whenever
@@ -523,3 +523,11 @@ The "Send a test notification" button was removed from Profile (and `sendTestNot
 - Bell: those meals are listed under the food alerts (blue rows, "Updated by …"); tap one to open it. A meal changed again counts as new for the red dot.
 - Phone: `notifyMealUpdates` in `services/notifications.ts` (run by `useMealUpdateNotifications` on Home) shows a notification right away, once per change (remembered in `seenAlerts.ts`), on its own Android channel "Saved meal updates". It follows the same Push Notifications switch and never asks for permission by itself. More than 3 at once become one summary notification. Tapping opens the meal (`listenForNotificationTaps` in `app/_layout.tsx`); tapping an expiration reminder opens the Pantry.
 - Limit: with no push server, a change is noticed when the app loads your meals (opening Home), not while the app is closed. Real push (see section 12, "Later") would fix that.
+
+
+## 17. Time-tracked foods (Produce, Home Cooked, Street Food) and photo size
+
+- **No expiration date.** `ItemCategory` is now `packaged | produce | home_cooked | street_food`. The last three are "time tracked": the add/edit screens hide the date and show a card saying it never expires, cards are gray with "N Days In", they are not in "Needs attention", and the server never counts them as "expiring soon" for meal suggestions.
+- **Reminders** (`utils/reminders.ts`): produce every week, Home Cooked and Street Food every day, at 9:00 AM. The bell lists them once they have been stored for one interval (a week / a day), in gray.
+- **Database:** re-run `Backend/sql/schema.sql`. It adds the two new categories to the check constraint and clears any old date on those rows.
+- **Photos** (`services/photoPicker.ts`): the picker no longer opens a crop screen or returns base64 (both load the full picture into memory, which can turn the screen gray on very large photos). With `expo-image-manipulator` installed the picture is shrunk to 1280 px on the long side (JPEG, quality 0.7, smaller if still over about 5 MB) before it is shown or uploaded. Without it, the old compressed picker result is used and a too-large photo shows a message instead of freezing.

@@ -174,3 +174,19 @@ def test_dropped_connection_is_retried_then_503(api, monkeypatch):
     monkeypatch.setattr(FakeQuery, "execute", always)
     r = c.get(f"/items/{item_id}")
     assert r.status_code == 503 and "try again" in r.json()["detail"]
+
+
+@pytest.mark.parametrize("category", ["produce", "home_cooked", "street_food"])
+def test_time_tracked_items_are_created_without_a_date(api, category):
+    c, _ = api
+    r = c.post("/items", json={"itemName": "Leftover Chili", "category": category,
+                                 "expirationDate": "2030-01-01", "classification": "Home Cooked"})
+    assert r.status_code == 201
+    assert r.json()["category"] == category and r.json()["expirationDate"] is None
+
+
+def test_switching_an_item_to_a_time_tracked_kind_clears_its_date(api):
+    c, _ = api
+    made = c.post("/items", json={"itemName": "Soup", "category": "packaged", "expirationDate": "2030-01-01"}).json()
+    r = c.patch(f"/items/{made['id']}", json={"category": "home_cooked", "classification": "Home Cooked"})
+    assert r.status_code == 200 and r.json()["expirationDate"] is None and r.json()["category"] == "home_cooked"

@@ -68,3 +68,11 @@ is left out for single fields. The app uses it to light that field up in red.
 `app/services/pantry.py: match_score` = share of the meal's ingredients you own (0 to 1) + 0.1 per ingredient that uses food about
 to expire (at most 0.3). `GET /recipes`, `GET /recipes/suggested` and `GET /recipes/shared?sort=best` all rank by it
 (`sort=best` ranks the newest 200 shared meals before paging; the default `sort=newest` is unchanged).
+
+
+## Item kinds
+
+`category` is `packaged` (needs `expirationDate`) or `produce` / `home_cooked` / `street_food`. The last three never have an
+expiration date: the server drops any date sent with them (create and update) and they are never "expiring soon" in meal
+suggestions. The app tracks how long they have been stored and reminds every `REMINDER_EVERY_DAYS` days (produce 7, home cooked 1,
+street food 1). Re-run `sql/schema.sql` in Supabase so the database accepts the new categories.

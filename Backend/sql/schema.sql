@@ -11,8 +11,8 @@ create table if not exists public.items (
   id              uuid primary key default gen_random_uuid(),
   user_id         uuid not null references auth.users(id) on delete cascade,
   item_name       text not null check (char_length(item_name) between 1 and 200),
-  category        text not null check (category in ('packaged', 'produce')),
-  expiration_date date,                       -- nullable: produce is tracked by storage time
+  category        text not null check (category in ('packaged', 'produce', 'home_cooked', 'street_food')),
+  expiration_date date,                       -- nullable: produce, home cooked and street food are tracked by storage time
   date_added      timestamptz not null default now(),
   quantity        integer not null default 1 check (quantity >= 1),
   constraint packaged_needs_expiration
@@ -26,6 +26,25 @@ create index if not exists items_user_id_idx on public.items (user_id);
 --   classification: free text such as "Ice Cream" or "Produce" (shown on the Item Info screen)
 alter table public.items add column if not exists location text not null default 'pantry';
 alter table public.items add column if not exists classification text;
+
+-- Produce, Home Cooked and Street Food never expire: the app tracks how long they have been stored
+-- (a reminder every week for produce, every day for the other two). So the category check must allow
+-- the two new kinds, and any leftover date on those rows is cleared. Safe to run again.
+do $$
+begin
+  if not exists (
+    select 1 from pg_constraint
+    where conrelid = 'public.items'::regclass and contype = 'c'
+      and pg_get_constraintdef(oid) like '%category%' and pg_get_constraintdef(oid) like '%street_food%'
+  ) then
+    alter table public.items drop constraint if exists items_category_check;
+    alter table public.items
+      add constraint items_category_check
+      check (category in ('packaged', 'produce', 'home_cooked', 'street_food'));
+  end if;
+end $$;
+update public.items set expiration_date = null
+  where category in ('produce', 'home_cooked', 'street_food') and expiration_date is not null;
 
 do $$
 begin

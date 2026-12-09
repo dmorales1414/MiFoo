@@ -16,7 +16,7 @@ import { cacheItem, forgetItem, getCachedItem } from '../services/itemCache';
 import { styles } from '../styles/itemInfo.styles';
 import { colors, spacing, statusColors } from '../styles/theme';
 import type { Item } from '../types/item';
-import { daysSince, formatLongDate, getItemDisplay } from '../utils/expiry';
+import { daysSince, formatLongDate, getItemDisplay, isTimeTracked, reminderCadence } from '../utils/expiry';
 import { useTheme } from '../features/theme/ThemeContext';
 
 // "January 5, 2026" from the full timestamp the backend sends.
@@ -192,9 +192,13 @@ export default function ItemInfoScreen() {
 
         <View style={styles.card}>
           <View style={styles.detailRow}>
-            <Text style={styles.detailLabel}>Expiration date</Text>
+            <Text style={styles.detailLabel}>{isTimeTracked(item.category) ? 'Tracked by' : 'Expiration date'}</Text>
             <Text style={styles.detailValue}>
-              {item.expirationDate ? formatLongDate(item.expirationDate) : 'None (tracked by time stored)'}
+              {isTimeTracked(item.category)
+                ? `Time stored (reminder ${reminderCadence(item.category)})`
+                : item.expirationDate
+                  ? formatLongDate(item.expirationDate)
+                  : 'None'}
             </Text>
           </View>
           <View style={styles.detailRow}>

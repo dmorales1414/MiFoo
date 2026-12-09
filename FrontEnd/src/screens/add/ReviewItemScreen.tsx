@@ -19,11 +19,11 @@ import { InfoCard } from '../../components/add/InfoCard';
 import { StepIntro } from '../../components/add/StepIntro';
 import { useAddItem } from '../../features/addItem/AddItemContext';
 import { useSubmitItem } from '../../features/addItem/useSubmitItem';
-import { isProduceClassification } from '../../features/items/classification';
+import { TRACKED_LABELS, trackedCategoryFor } from '../../features/items/classification';
 import { LOCATION_LABELS } from '../../features/items/locations';
 import { styles } from '../../styles/add/addScreen.styles';
 import { colors, spacing } from '../../styles/theme';
-import { daysUntil, formatUntilExpiration } from '../../utils/expiry';
+import { daysUntil, formatUntilExpiration, reminderCadence } from '../../utils/expiry';
 import { useTheme } from '../../features/theme/ThemeContext';
 
 // Step 3 of 3 (Figma: "Review & add item"). Everything found so far, editable, then saved.
@@ -37,7 +37,7 @@ export default function ReviewItemScreen() {
 
   if (!product) return <Redirect href="/add/scan-barcode" />;
 
-  const isProduce = isProduceClassification(draft.classification);
+  const tracked = trackedCategoryFor(draft.classification);
   const nameFromBarcode = draft.itemName === product.itemName;
   const subtitleParts = [product.brand, draft.itemName, product.quantityText].filter(Boolean);
 
@@ -84,9 +84,11 @@ export default function ReviewItemScreen() {
                   color={draft.expirationDate ? colors.success : colors.textSecondary}
                 />
                 <Text style={draft.expirationDate ? styles.summaryMeta : styles.summaryMetaMuted}>
-                  {draft.expirationDate
-                    ? formatUntilExpiration(daysUntil(draft.expirationDate))
-                    : 'No expiration date yet'}
+                  {tracked
+                    ? `Doesn't expire · reminder ${reminderCadence(tracked)}`
+                    : draft.expirationDate
+                      ? formatUntilExpiration(daysUntil(draft.expirationDate))
+                      : 'No expiration date yet'}
                 </Text>
               </View>
             </View>
@@ -111,17 +113,19 @@ export default function ReviewItemScreen() {
             <ClassificationField value={draft.classification} onChange={(classification) => update({ classification })} />
           </FormField>
 
-          <FormField
-            label="Expiration date"
-            tag={isProduce ? 'Optional' : draft.dateSource === 'scan' ? 'From date scan' : undefined}
-            error={showErrors ? errors.expirationDate : undefined}
-          >
-            <DateField
-              value={draft.expirationDate}
-              onChange={(expirationDate) => update({ expirationDate, dateSource: 'manual' })}
-              hasError={showErrors && !!errors.expirationDate}
-            />
-          </FormField>
+          {tracked ? null : (
+            <FormField
+              label="Expiration date"
+              tag={draft.dateSource === 'scan' ? 'From date scan' : undefined}
+              error={showErrors ? errors.expirationDate : undefined}
+            >
+              <DateField
+                value={draft.expirationDate}
+                onChange={(expirationDate) => update({ expirationDate, dateSource: 'manual' })}
+                hasError={showErrors && !!errors.expirationDate}
+              />
+            </FormField>
+          )}
 
           <FormField label="Quantity">
             <QuantityStepper value={draft.quantity} onChange={(quantity) => update({ quantity })} />
@@ -131,13 +135,13 @@ export default function ReviewItemScreen() {
             <LocationToggle value={draft.location} onChange={(location) => update({ location })} />
           </FormField>
 
-          {isProduce && (
+          {tracked ? (
             <InfoCard
-              icon="leaf-outline"
-              title="Produce is tracked by time stored"
-              body="Without an expiration date, MiFoo shows how many days this has been in your kitchen."
+              icon={tracked === 'produce' ? 'leaf-outline' : tracked === 'home_cooked' ? 'home-outline' : 'fast-food-outline'}
+              title={`${TRACKED_LABELS[tracked]} never expires`}
+              body={`No date needed. MiFoo tracks how long it has been stored and reminds you ${reminderCadence(tracked)}.`}
             />
-          )}
+          ) : null}
         </View>
       </KeyboardAwareScroll>
 

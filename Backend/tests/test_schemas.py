@@ -28,6 +28,13 @@ def test_produce_may_skip_expiration():
     assert ItemCreate(item_name="Apple", category="produce").expiration_date is None
 
 
+@pytest.mark.parametrize("category", ["produce", "home_cooked", "street_food"])
+def test_time_tracked_categories_never_have_an_expiration_date(category):
+    assert ItemCreate(item_name="Chili", category=category).expiration_date is None
+    # A date sent anyway is dropped: these are tracked by time stored, not by a date.
+    assert ItemCreate(item_name="Chili", category=category, expiration_date=date(2026, 12, 1)).expiration_date is None
+
+
 def test_bad_category_and_quantity():
     with pytest.raises(ValidationError):
         ItemCreate(item_name="X", category="frozen", expiration_date=date.today())

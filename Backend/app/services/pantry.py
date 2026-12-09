@@ -7,10 +7,10 @@ database calls, so it is easy to test.
 from datetime import date
 from typing import Optional
 
-# Same cutoffs as the app (frontend/src/utils/expiry.ts: USE_SOON_MAX_DAYS and
-# PRODUCE_USE_SOON_AFTER_DAYS). Change them in both places.
+from app.schemas.item import TIME_TRACKED_CATEGORIES
+
+# Same cutoff as the app (frontend/src/utils/expiry.ts: USE_SOON_MAX_DAYS). Change both.
 EXPIRING_SOON_DAYS = 5
-PRODUCE_USE_SOON_AFTER_DAYS = 5
 
 # Words that describe HOW a food is prepared or sold, not WHAT it is. "Fresh lemon" and
 # "lemons" should be the same food.
@@ -53,14 +53,12 @@ def _to_date(value) -> Optional[date]:
 
 
 def is_expiring_soon(item: dict, today: date) -> bool:
+    """Only items with an expiration date can expire. Produce, home cooked and street food are
+    tracked by how long they have been stored and never count as "expiring soon"."""
     expires = _to_date(item.get("expiration_date"))
-    if expires is not None:
-        return (expires - today).days <= EXPIRING_SOON_DAYS
-    # Produce without a date is judged by how long it has been stored.
-    added = _to_date(item.get("date_added"))
-    return item.get("category") == "produce" and added is not None and (
-        (today - added).days >= PRODUCE_USE_SOON_AFTER_DAYS
-    )
+    if item.get("category") in TIME_TRACKED_CATEGORIES or expires is None:
+        return False
+    return (expires - today).days <= EXPIRING_SOON_DAYS
 
 
 def matches_for(ingredient_name: str, items: list[dict], today: date) -> list[dict]:

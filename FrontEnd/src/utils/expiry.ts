@@ -1,4 +1,4 @@
-import type { ExpiryStatus, Item } from '../types/item';
+import type { ExpiryStatus, Item, ItemCategory, TrackedCategory } from '../types/item';
 
 // Status thresholds, inferred from the Figma mockup:
 // 2 days -> Urgent, 3-4 days -> Use soon, 6-7 days -> Safe.
@@ -6,10 +6,25 @@ import type { ExpiryStatus, Item } from '../types/item';
 export const URGENT_MAX_DAYS = 2;
 export const USE_SOON_MAX_DAYS = 5;
 
-// Produce is tracked by how long it has been STORED, not by a printed date. Used only when a
-// produce item has no expiration date. PLACEHOLDER numbers: adjust to your own rules.
-export const PRODUCE_USE_SOON_AFTER_DAYS = 5;
-export const PRODUCE_URGENT_AFTER_DAYS = 7;
+// Produce, Home Cooked and Street Food never expire. They are tracked by how long they have been
+// STORED, and the app reminds you every N days: produce every week, the other two every day
+// (they go bad much faster but have no set date, only the day they were made).
+// Change these numbers to change the reminders everywhere (the server uses the same ones in
+// Backend/app/schemas/item.py: REMINDER_EVERY_DAYS).
+export const STORED_INTERVAL_DAYS: Record<TrackedCategory, number> = {
+  produce: 7,
+  home_cooked: 1,
+  street_food: 1,
+};
+
+export function isTimeTracked(category: ItemCategory): category is TrackedCategory {
+  return category in STORED_INTERVAL_DAYS;
+}
+
+// "every week" / "every day": how often the reminder for this kind of item comes.
+export function reminderCadence(category: TrackedCategory): string {
+  return STORED_INTERVAL_DAYS[category] === 7 ? 'every week' : 'every day';
+}
 
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
 
@@ -93,8 +108,8 @@ export function daysSince(dateAdded: string, today: Date = new Date()): number {
   return Math.round(diff / MS_PER_DAY);
 }
 
-// An item's status for display. 'none' = fresh produce with no printed date: it gets a plain
-// gray card and no badge, because there is nothing to warn about yet.
+// An item's status for display. 'none' = produce / home cooked / street food: they do not expire,
+// so they get a plain gray card and no badge (the gray palette is statusColors.none in the theme).
 export type DisplayStatus = ExpiryStatus | 'none';
 
 // "Expiring in 4 days", "Expiring tomorrow", "Expires today", "Expired 2 days ago"
@@ -106,7 +121,7 @@ export function formatExpiringIn(daysLeft: number): string {
   return `Expired ${ago} ${ago === 1 ? 'day' : 'days'} ago`;
 }
 
-// "2 Days In", "1 Day In", "Added today": how long produce has been in the kitchen.
+// "2 Days In", "1 Day In", "Added today": how long it has been in the kitchen.
 export function formatDaysIn(stored: number): string {
   if (stored <= 0) return 'Added today';
   return `${stored} ${stored === 1 ? 'Day' : 'Days'} In`;
@@ -125,33 +140,32 @@ export interface ItemDisplay {
 // Everything a card needs to show one item: its status color, the line under the name,
 // and how urgent it is.
 export function getItemDisplay(item: Item, today: Date = new Date()): ItemDisplay {
-  if (item.expirationDate) {
-    const daysLeft = daysUntil(item.expirationDate, today);
+  // Produce, home cooked and street food do not expire: go by how long they have been stored.
+  if (isTimeTracked(item.category)) {
+    const stored = Math.max(0, daysSince(item.dateAdded, today));
     return {
-      status: getExpiryStatus(daysLeft),
-      subtitle: formatExpiringIn(daysLeft),
-      urgency: daysLeft,
-      statLabel: daysLeft < 0 ? 'Expired' : 'Expiring',
-      statValue:
-        daysLeft < 0
-          ? `${Math.abs(daysLeft)} ${Math.abs(daysLeft) === 1 ? 'Day' : 'Days'} Ago`
-          : daysLeft === 0
-            ? 'Today'
-            : `${daysLeft} ${daysLeft === 1 ? 'Day' : 'Days'}`,
+      status: 'none',
+      subtitle: formatDaysIn(stored),
+      // Sorts after anything with a date. Among these, the one furthest past its reminder
+      // interval comes first (3 days of leftovers is "older" than 3 days of produce).
+      urgency: 1000 - stored / STORED_INTERVAL_DAYS[item.category],
+      statLabel: 'Stored For',
+      statValue: `${stored} ${stored === 1 ? 'Day' : 'Days'}`,
     };
   }
 
-  // No expiration date (produce only): go by how long it has been stored.
-  const stored = Math.max(0, daysSince(item.dateAdded, today));
-  const status: DisplayStatus =
-    stored >= PRODUCE_URGENT_AFTER_DAYS ? 'urgent' : stored >= PRODUCE_USE_SOON_AFTER_DAYS ? 'useSoon' : 'none';
+  const daysLeft = item.expirationDate ? daysUntil(item.expirationDate, today) : 0;
   return {
-    status,
-    subtitle: formatDaysIn(stored),
-    // Stored produce sorts after anything with a close date, oldest produce first among itself.
-    urgency: 1000 - stored,
-    statLabel: 'Stored For',
-    statValue: `${stored} ${stored === 1 ? 'Day' : 'Days'}`,
+    status: getExpiryStatus(daysLeft),
+    subtitle: formatExpiringIn(daysLeft),
+    urgency: daysLeft,
+    statLabel: daysLeft < 0 ? 'Expired' : 'Expiring',
+    statValue:
+      daysLeft < 0
+        ? `${Math.abs(daysLeft)} ${Math.abs(daysLeft) === 1 ? 'Day' : 'Days'} Ago`
+        : daysLeft === 0
+          ? 'Today'
+          : `${daysLeft} ${daysLeft === 1 ? 'Day' : 'Days'}`,
   };
 }
 

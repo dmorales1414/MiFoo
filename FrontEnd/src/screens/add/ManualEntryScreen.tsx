@@ -18,7 +18,8 @@ import { PrimaryButton, TextLink } from '../../components/Buttons';
 import { KeyboardAwareScroll } from '../../components/KeyboardAwareScroll';
 import { useAddItem } from '../../features/addItem/AddItemContext';
 import { useSubmitItem } from '../../features/addItem/useSubmitItem';
-import { isProduceClassification } from '../../features/items/classification';
+import { TRACKED_LABELS, trackedCategoryFor } from '../../features/items/classification';
+import { reminderCadence } from '../../utils/expiry';
 import { LOCATION_LABELS } from '../../features/items/locations';
 import { fetchItem } from '../../services/api';
 import { styles } from '../../styles/add/addScreen.styles';
@@ -61,7 +62,7 @@ export default function ManualEntryScreen() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [edit]);
 
-  const isProduce = isProduceClassification(draft.classification);
+  const tracked = trackedCategoryFor(draft.classification);
 
   const handleAdd = () => {
     if (!valid) {
@@ -103,7 +104,7 @@ export default function ManualEntryScreen() {
           subtitle={
             editing
               ? 'Change anything below, then save.'
-              : 'For fresh produce, homemade food or anything without a barcode.'
+              : 'For fresh produce, home cooked meals, street food or anything without a barcode.'
           }
         />
 
@@ -121,17 +122,18 @@ export default function ManualEntryScreen() {
             <ClassificationField value={draft.classification} onChange={(classification) => update({ classification })} />
           </FormField>
 
-          <FormField
-            label="Expiration date"
-            tag={isProduce ? 'Optional' : undefined}
-            error={showErrors ? errors.expirationDate : undefined}
-          >
-            <DateField
-              value={draft.expirationDate}
-              onChange={(expirationDate) => update({ expirationDate, dateSource: 'manual' })}
-              hasError={showErrors && !!errors.expirationDate}
-            />
-          </FormField>
+          {tracked ? null : (
+            <FormField
+              label="Expiration date"
+              error={showErrors ? errors.expirationDate : undefined}
+            >
+              <DateField
+                value={draft.expirationDate}
+                onChange={(expirationDate) => update({ expirationDate, dateSource: 'manual' })}
+                hasError={showErrors && !!errors.expirationDate}
+              />
+            </FormField>
+          )}
 
           <FormField label="Quantity">
             <QuantityStepper value={draft.quantity} onChange={(quantity) => update({ quantity })} />
@@ -141,17 +143,17 @@ export default function ManualEntryScreen() {
             <LocationToggle value={draft.location} onChange={(location) => update({ location })} />
           </FormField>
 
-          {isProduce ? (
+          {tracked ? (
             <InfoCard
-              icon="leaf-outline"
-              title="Produce is tracked by time stored"
-              body="You can skip the date. MiFoo will show how many days it has been in your kitchen."
+              icon={tracked === 'produce' ? 'leaf-outline' : tracked === 'home_cooked' ? 'home-outline' : 'fast-food-outline'}
+              title={`${TRACKED_LABELS[tracked]} never expires`}
+              body={`No date needed. MiFoo tracks how long it has been stored and reminds you ${reminderCadence(tracked)}.`}
             />
           ) : (
             <InfoCard
               icon="information-circle-outline"
               title="No printed expiration date?"
-              body="Choose a date you plan to use it by, or classify it as Produce to skip the date."
+              body="Choose a date you plan to use it by, or classify it as Produce, Home Cooked or Street Food to skip the date."
             />
           )}
         </View>
@@ -163,7 +165,7 @@ export default function ManualEntryScreen() {
             ? 'Fix the highlighted fields to continue.'
             : valid
               ? `This item will be stored in your ${LOCATION_LABELS[draft.location]}.`
-              : isProduce
+              : tracked
                 ? 'Add a name to get started.'
                 : 'Add a name and expiration date to get started.'}
         </Text>

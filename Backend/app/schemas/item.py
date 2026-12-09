@@ -6,7 +6,14 @@ from pydantic import Field, field_validator, model_validator
 
 from app.schemas.base import CamelModel
 
-ItemCategory = Literal["packaged", "produce"]
+# packaged: has an expiration date.
+# produce / home_cooked / street_food: NO expiration date. They are tracked by how long they have
+# been stored, with a reminder every week (produce) or every day (home cooked, street food).
+ItemCategory = Literal["packaged", "produce", "home_cooked", "street_food"]
+TIME_TRACKED_CATEGORIES = frozenset({"produce", "home_cooked", "street_food"})
+# Days between "still good?" reminders for each time-tracked category (same numbers as the app:
+# frontend/src/utils/expiry.ts STORED_INTERVAL_DAYS).
+REMINDER_EVERY_DAYS = {"produce": 7, "home_cooked": 1, "street_food": 1}
 # Where the item is kept. Shown as the Fridge / Freezer / Pantry tabs in the app.
 ItemLocation = Literal["fridge", "freezer", "pantry"]
 
@@ -22,13 +29,13 @@ def _clean_classification(value):
 class ItemBase(CamelModel):
     item_name: str = Field(min_length=1, max_length=200)
     category: ItemCategory
-    # Packaged food needs an expiration date. Produce is tracked by how long it
-    # has been stored (date_added), so its expiration date may be empty.
+    # Packaged food needs an expiration date. Produce, home cooked and street food never have
+    # one: they are tracked by how long they have been stored (date_added).
     expiration_date: Optional[date] = None
     quantity: int = Field(default=1, ge=1)
     location: ItemLocation = "pantry"
     # What kind of food it is, as the user describes it ("Ice Cream", "Produce", "Dairy").
-    # Free text. The app picks `category` from it ("Produce" -> produce).
+    # Free text. The app picks `category` from it ("Produce" -> produce, "Home Cooked" -> home_cooked).
     classification: Optional[str] = Field(default=None, max_length=60)
 
     _clean_classification = field_validator("classification", mode="before")(_clean_classification)
@@ -37,6 +44,8 @@ class ItemBase(CamelModel):
     def packaged_needs_expiration(self):
         if self.category == "packaged" and self.expiration_date is None:
             raise ValueError("expirationDate is required for packaged items")
+        if self.category in TIME_TRACKED_CATEGORIES:
+            self.expiration_date = None  # these never expire; they are tracked by time stored
         return self
 
 

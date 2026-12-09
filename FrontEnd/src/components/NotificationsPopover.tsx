@@ -6,16 +6,19 @@ import { styles } from '../styles/notificationsPopover.styles';
 import { colors, statusColors } from '../styles/theme';
 import type { Item } from '../types/item';
 import type { RecipeSummary } from '../types/recipe';
-import { getItemDisplay } from '../utils/expiry';
+import { STORED_INTERVAL_DAYS, daysSince, getItemDisplay, isTimeTracked } from '../utils/expiry';
 import { LOCATION_LABELS } from '../features/items/locations';
 
-// Food that is expired or about to expire.
+// Food that is expired or about to expire, or produce / home cooked / street food that has been
+// stored long enough for its reminder ('none' = gray, they do not expire).
 export interface ItemAlert {
   kind: 'item';
   item: Item;
   subtitle: string;
-  status: 'urgent' | 'useSoon';
+  status: 'urgent' | 'useSoon' | 'none';
   expired: boolean;
+  // Changes each time a new reminder interval passes, so the red dot comes back for it.
+  marker?: number;
 }
 
 // A shared meal the person saved, which its owner changed since they last opened it.
@@ -44,19 +47,39 @@ export function buildAlerts(items: Item[], recipes: RecipeSummary[] = []): Alert
   }
   food.sort((a, b) => a.urgency - b.urgency || a.item.itemName.localeCompare(b.item.itemName));
 
+  // Items with no expiration date: listed once they have been stored for one reminder interval
+  // (a week for produce, a day for home cooked and street food), longest stored first.
+  const stored: (ItemAlert & { ratio: number })[] = [];
+  for (const item of items) {
+    if (!isTimeTracked(item.category)) continue;
+    const days = Math.max(0, daysSince(item.dateAdded));
+    const every = STORED_INTERVAL_DAYS[item.category];
+    if (days < every) continue;
+    stored.push({
+      kind: 'item',
+      item,
+      subtitle: `Stored for ${days} ${days === 1 ? 'day' : 'days'}`,
+      status: 'none',
+      expired: false,
+      marker: Math.floor(days / every),
+      ratio: days / every,
+    });
+  }
+  stored.sort((a, b) => b.ratio - a.ratio || a.item.itemName.localeCompare(b.item.itemName));
+
   const meals: MealAlert[] = recipes
     .filter((r) => r.hasUpdate)
     .sort((a, b) => (b.updatedAt ?? '').localeCompare(a.updatedAt ?? ''))
     .map((recipe) => ({ kind: 'meal', recipe }));
 
-  return [...food, ...meals];
+  return [...food, ...stored, ...meals];
 }
 
 // Changes when the set of alerts changes. Compared with what was last seen to decide the red dot.
 // A meal that is changed again counts as new (its updatedAt is part of it).
 export function alertSignature(alerts: Alert[]): string {
   return alerts
-    .map((a) => (a.kind === 'item' ? `${a.item.id}:${a.status}` : `meal:${a.recipe.id}:${a.recipe.updatedAt ?? ''}`))
+    .map((a) => (a.kind === 'item' ? `${a.item.id}:${a.status}:${a.marker ?? 0}` : `meal:${a.recipe.id}:${a.recipe.updatedAt ?? ''}`))
     .sort()
     .join('|');
 }

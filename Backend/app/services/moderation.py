@@ -88,7 +88,7 @@ _KNOWN_WORDS: frozenset[str] = frozenset(w for name, _n, _u in COMMON_INGREDIENT
 
 _PROMPTS: dict[Kind, str] = {
     "ingredient": "an edible ingredient, food or drink (any cuisine or language, brand names, spices, herbs and supplements-as-food are fine)",
-    "item": "a food or drink someone could store in a kitchen (groceries, produce, leftovers, packaged products and brand names are fine)",
+    "item": "a food or drink someone could store in a kitchen (groceries, produce, leftovers, home cooked dishes, street food, packaged products and brand names are fine)",
     "meal": "the name of a dish, meal, snack, drink or dessert (creative or family names like \"Grandma's Sunday Stew\" are fine)",
 }
 

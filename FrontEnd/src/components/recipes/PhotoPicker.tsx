@@ -3,13 +3,28 @@ import { Ionicons } from '@expo/vector-icons';
 import { Alert, Image, Pressable, Text, View } from 'react-native';
 
 import type { PhotoState } from '../../features/recipes/useRecipeForm';
-import { isPhotoPickerAvailable, pickFromLibrary, takePhoto, type PickedPhoto } from '../../services/photoPicker';
+import {
+  isPhotoPickerAvailable,
+  pickFromLibrary,
+  PhotoTooLargeError,
+  takePhoto,
+  type PickedPhoto,
+} from '../../services/photoPicker';
 import { styles } from '../../styles/recipes/recipeForm.styles';
 import { colors } from '../../styles/theme';
 
 interface Props {
   photo: PhotoState;
   onChange: (photo: PhotoState) => void;
+}
+
+function showPhotoProblem(e: unknown) {
+  Alert.alert(
+    e instanceof PhotoTooLargeError ? 'Photo is too large' : "Couldn't use that photo",
+    e instanceof PhotoTooLargeError
+      ? 'Try a smaller picture or a screenshot of it. Your meal can be saved without a photo.'
+      : 'Pick a different picture, or save the meal without a photo.',
+  );
 }
 
 // The "Add photo / Optional" tile. Shows the picture once chosen, with a small X to remove it.
@@ -34,12 +49,25 @@ export function PhotoPicker({ photo, onChange }: Props) {
         onPress: async () => {
           try {
             choose(await takePhoto());
-          } catch {
-            Alert.alert('Camera permission needed', 'Allow camera access in your phone settings to take a photo.');
+          } catch (e) {
+            if (e instanceof Error && e.message === 'camera-denied') {
+              Alert.alert('Camera permission needed', 'Allow camera access in your phone settings to take a photo.');
+            } else {
+              showPhotoProblem(e);
+            }
           }
         },
       },
-      { text: 'Choose from library', onPress: async () => choose(await pickFromLibrary()) },
+      {
+        text: 'Choose from library',
+        onPress: async () => {
+          try {
+            choose(await pickFromLibrary());
+          } catch (e) {
+            showPhotoProblem(e);
+          }
+        },
+      },
       { text: 'Cancel', style: 'cancel' },
     ]);
   };

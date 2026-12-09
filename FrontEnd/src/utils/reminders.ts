@@ -1,5 +1,5 @@
 import type { Item } from '../types/item';
-import { PRODUCE_USE_SOON_AFTER_DAYS, parseISODate, toISODate } from './expiry';
+import { STORED_INTERVAL_DAYS, isTimeTracked, parseISODate, toISODate } from './expiry';
 
 // WHEN and WHAT the app reminds you about. Pure functions (no phone features), so the rules
 // are easy to read, change and test. services/notifications.ts schedules what this returns.
@@ -7,9 +7,13 @@ import { PRODUCE_USE_SOON_AFTER_DAYS, parseISODate, toISODate } from './expiry';
 export const REMINDER_HOUR = 9; // reminders arrive at 9:00 AM local time
 export const DAYS_BEFORE = [3, 1, 0] as const; // heads-up 3 days before, tomorrow, and the day itself
 export const MAX_SCHEDULED = 60; // phones limit how many can wait at once (iOS: 64)
+// How many upcoming "still good?" reminders are planned per item. The plan is rebuilt every time the
+// app opens or the items change, so this only has to cover a few days / weeks ahead.
+const STORED_AHEAD: Record<'stored_week' | 'stored_day', number> = { stored_week: 4, stored_day: 7 };
 const MAX_NAMES_SHOWN = 3;
 
-type Kind = 'd3' | 'd1' | 'd0' | 'produce';
+// 'stored_week' = produce (every week it has been stored); 'stored_day' = home cooked and street food.
+type Kind = 'd3' | 'd1' | 'd0' | 'stored_week' | 'stored_day';
 
 export interface PlannedReminder {
   key: string;
@@ -52,12 +56,23 @@ function message(kind: Kind, names: string[]): { title: string; body: string } {
       return { title: 'Expires tomorrow', body: `${list} ${one ? 'expires' : 'expire'} tomorrow.` };
     case 'd0':
       return { title: 'Expires today', body: `${list} ${one ? 'expires' : 'expire'} today.` };
-    case 'produce':
+    case 'stored_week':
       return {
         title: 'Check your produce',
-        body: `${list} ${one ? 'has' : 'have'} been stored for ${PRODUCE_USE_SOON_AFTER_DAYS} days.`,
+        body: `${list} ${one ? 'has' : 'have'} been stored a while. Still good?`,
       };
+    case 'stored_day':
+      return { title: 'Leftovers check', body: `${list}: still good to eat?` };
   }
+}
+
+// "Bananas (2 weeks)", "Chili (3 days)": the name and how long it has been stored when the reminder fires.
+function storedLabel(name: string, kind: 'stored_week' | 'stored_day', days: number): string {
+  if (kind === 'stored_week') {
+    const weeks = Math.round(days / 7);
+    return `${name} (${weeks} ${weeks === 1 ? 'week' : 'weeks'})`;
+  }
+  return `${name} (${days} ${days === 1 ? 'day' : 'days'})`;
 }
 
 // Items on the same day get ONE notification ("Milk, Eggs and 2 more expire tomorrow"),
@@ -75,14 +90,25 @@ export function planReminders(items: Item[], now: Date = new Date()): PlannedRem
   };
 
   for (const item of items) {
-    if (item.expirationDate) {
+    if (isTimeTracked(item.category)) {
+      // Produce, home cooked and street food never expire. They remind you every N days since
+      // they were stored: every 7 days for produce, every day for the other two. Always at 9:00 AM.
+      const added = localDay(item.dateAdded);
+      if (!added) continue;
+      const every = STORED_INTERVAL_DAYS[item.category];
+      const kind = every === 7 ? 'stored_week' : 'stored_day';
+      let planned = 0;
+      for (let n = 1; planned < STORED_AHEAD[kind] && n < 1000; n++) {
+        const days = n * every;
+        const day = addDays(added, days);
+        if (at9(day).getTime() <= now.getTime()) continue; // already past
+        add(kind, day, storedLabel(item.itemName, kind, days));
+        planned++;
+      }
+    } else if (item.expirationDate) {
       const expires = localDay(item.expirationDate);
       if (!expires) continue;
       for (const days of DAYS_BEFORE) add(`d${days}` as Kind, addDays(expires, -days), item.itemName);
-    } else if (item.category === 'produce') {
-      // Produce without a printed date is judged by how long it has been stored.
-      const added = localDay(item.dateAdded);
-      if (added) add('produce', addDays(added, PRODUCE_USE_SOON_AFTER_DAYS), item.itemName);
     }
   }
 

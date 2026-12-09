@@ -1,7 +1,10 @@
 import type { ImageSourcePropType } from 'react-native';
 
 // Mirrors the Item class in the UML class diagram.
-export type ItemCategory = 'packaged' | 'produce';
+// packaged: has an expiration date. The other three NEVER expire: they are tracked by how long they
+// have been stored, with a reminder every week (produce) or every day (home cooked, street food).
+export type ItemCategory = 'packaged' | 'produce' | 'home_cooked' | 'street_food';
+export type TrackedCategory = Exclude<ItemCategory, 'packaged'>;
 
 // Where the item is kept: the Fridge / Freezer / Pantry tabs.
 export type ItemLocation = 'fridge' | 'freezer' | 'pantry';
@@ -10,8 +13,8 @@ export interface Item {
   id: string;
   itemName: string;
   category: ItemCategory;
-  // 'YYYY-MM-DD'. null only for produce, which is tracked by how long it has been
-  // stored instead (the database requires a date for packaged items).
+  // 'YYYY-MM-DD'. null for produce, home cooked and street food, which are tracked by how long
+  // they have been stored instead (the database requires a date for packaged items).
   expirationDate: string | null;
   // The backend sends a full timestamp ('2026-10-21T10:00:00+00:00'); sample data uses 'YYYY-MM-DD'.
   dateAdded: string;

@@ -8,7 +8,7 @@ from app.api_deps import get_current_user_id
 from app.db.client import get_supabase
 from app.db.retry import run
 from app.services import moderation
-from app.schemas.item import Item, ItemCreate, ItemUpdate, RemoveRequest, RemoveResult
+from app.schemas.item import TIME_TRACKED_CATEGORIES, Item, ItemCreate, ItemUpdate, RemoveRequest, RemoveResult
 
 router = APIRouter(prefix="/items", tags=["items"])
 
@@ -66,6 +66,8 @@ def update_item(item_id: UUID, body: ItemUpdate, user_id: UUID = Depends(get_cur
     if not changes:
         raise HTTPException(status_code=400, detail="No fields to update.")
     _check_item_text(changes.get("item_name"), changes.get("classification"))
+    if changes.get("category") in TIME_TRACKED_CATEGORIES:
+        changes["expiration_date"] = None  # produce, home cooked and street food never expire
     try:
         res = db.table("items").update(changes).eq("id", str(item_id)).eq("user_id", str(user_id)).execute()
     except APIError as exc:

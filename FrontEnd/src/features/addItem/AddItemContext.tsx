@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from 'react';
 
 import type { Item, ItemLocation } from '../../types/item';
+import { TRACKED_LABELS } from '../items/classification';
 import type { ProductSuggestion } from '../../types/product';
 
 // The item being built while the user moves through the add-item screens.
@@ -9,7 +10,7 @@ import type { ProductSuggestion } from '../../types/product';
 export interface AddItemDraft {
   product: ProductSuggestion | null; // set when the item was identified by its barcode
   itemName: string;
-  classification: string; // what kind of food ("Ice Cream", "Produce"); "Produce" may skip the date
+  classification: string; // what kind of food ("Ice Cream", "Produce"); Produce, Home Cooked, Street Food have no date
   location: ItemLocation; // Fridge / Freezer / Pantry
   expirationDate: string | null; // 'YYYY-MM-DD'
   dateSource: 'scan' | 'manual' | null; // where the date came from (shown as a small tag)
@@ -57,7 +58,7 @@ export function AddItemProvider({ children }: { children: ReactNode }) {
     setDraft({
       ...emptyDraft,
       itemName: item.itemName,
-      classification: item.classification ?? (item.category === 'produce' ? 'Produce' : ''),
+      classification: item.classification ?? TRACKED_LABELS[item.category] ?? '',
       location: item.location,
       expirationDate: item.expirationDate,
       dateSource: item.expirationDate ? 'manual' : null,

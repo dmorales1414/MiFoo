@@ -6,7 +6,7 @@ import { LOCATION_LABELS } from '../features/items/locations';
 import { styles } from '../styles/itemRow.styles';
 import { colors, statusColors } from '../styles/theme';
 import type { Item } from '../types/item';
-import { getItemDisplay } from '../utils/expiry';
+import { getItemDisplay, isTimeTracked } from '../utils/expiry';
 import { StatusBadge } from './StatusBadge';
 
 interface ItemRowProps {
@@ -18,13 +18,20 @@ interface ItemRowProps {
 
 // One stored item as a card: icon (or checkbox when selecting), name, how long is left,
 // a status badge, and where it is kept. The border color follows the status.
+const ITEM_ICONS = {
+  packaged: 'restaurant-outline',
+  produce: 'leaf-outline',
+  home_cooked: 'home-outline',
+  street_food: 'fast-food-outline',
+} as const;
+
 export function ItemRow({ item, onPress, selectable = false, selected = false }: ItemRowProps) {
-  // Packaged items go by their expiration date. Produce without a date goes by days stored
+  // Packaged items go by their expiration date. Produce, Home Cooked and Street Food go by days stored
   // (see getItemDisplay in utils/expiry.ts).
   const { status, subtitle } = getItemDisplay(item);
   const palette = statusColors[status];
-  const iconName = item.category === 'produce' ? 'leaf-outline' : 'restaurant-outline';
-  // Red/amber/green text for items with a status; gray for fresh produce.
+  const iconName = ITEM_ICONS[item.category];
+  // Red/amber/green text for items with a date; gray for the ones tracked by time stored.
   const metaColor = palette.metaText;
 
   return (
@@ -52,7 +59,7 @@ export function ItemRow({ item, onPress, selectable = false, selected = false }:
         </Text>
         <View style={styles.metaRow}>
           <Ionicons
-            name={item.expirationDate ? 'calendar-outline' : 'time-outline'}
+            name={isTimeTracked(item.category) ? 'time-outline' : 'calendar-outline'}
             size={14}
             color={metaColor}
           />

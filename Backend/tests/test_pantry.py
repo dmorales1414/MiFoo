@@ -22,16 +22,17 @@ def test_expiring_soon_rules():
     assert is_expiring_soon({"expiration_date": "2026-11-08"}, TODAY)
     assert not is_expiring_soon({"expiration_date": "2026-11-09"}, TODAY)
     assert is_expiring_soon({"expiration_date": "2026-11-01"}, TODAY)  # already expired counts
-    old = {"expiration_date": None, "category": "produce", "date_added": "2026-10-25T08:00:00+00:00"}
-    assert is_expiring_soon(old, TODAY)
-    fresh = {**old, "date_added": "2026-11-02T08:00:00+00:00"}
-    assert not is_expiring_soon(fresh, TODAY)
+    # Produce, home cooked and street food never expire: however long they have been stored.
+    for category in ("produce", "home_cooked", "street_food"):
+        old = {"expiration_date": None, "category": category, "date_added": "2026-09-01T08:00:00+00:00"}
+        assert not is_expiring_soon(old, TODAY)
+        assert not is_expiring_soon({**old, "expiration_date": "2026-11-01"}, TODAY)  # even a leftover old date
 
 
 def test_matches_put_expiring_first():
     items = [
-        {"id": "a", "item_name": "Lemon", "quantity": 1, "category": "produce", "expiration_date": "2026-12-01"},
-        {"id": "b", "item_name": "Lemons", "quantity": 2, "category": "produce", "expiration_date": "2026-11-04"},
+        {"id": "a", "item_name": "Lemon", "quantity": 1, "category": "packaged", "expiration_date": "2026-12-01"},
+        {"id": "b", "item_name": "Lemons", "quantity": 2, "category": "packaged", "expiration_date": "2026-11-04"},
     ]
     found = matches_for("lemon", items, TODAY)
     assert [m["id"] for m in found] == ["b", "a"]
@@ -66,7 +67,7 @@ def test_expiring_food_breaks_close_calls_and_small_pantries_are_fair():
 def test_annotate_lists_matched_item_ids():
     from app.services.pantry import annotate
     items = [
-        {"id": "a", "item_name": "Lemons", "quantity": 1, "category": "produce", "expiration_date": "2026-12-01"},
+        {"id": "a", "item_name": "Lemons", "quantity": 1, "category": "packaged", "expiration_date": "2026-12-01"},
         {"id": "b", "item_name": "Butter", "quantity": 1, "category": "packaged", "expiration_date": "2026-12-01"},
     ]
     rows = [

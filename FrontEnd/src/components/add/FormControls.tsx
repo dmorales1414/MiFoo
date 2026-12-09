@@ -290,7 +290,8 @@ export function LocationToggle({
 }
 
 // ---- ClassificationField: a text box plus quick-pick chips ("Produce", "Dairy", ...) -------
-// Typing anything is fine; "Produce" is the special one (it may skip the expiration date).
+// Typing anything is fine. "Produce", "Home Cooked" and "Street Food" are the special ones: they
+// have no expiration date and are tracked by how long they have been stored.
 export function ClassificationField({
   value,
   onChange,
