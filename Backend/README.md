@@ -76,3 +76,11 @@ to expire (at most 0.3). `GET /recipes`, `GET /recipes/suggested` and `GET /reci
 expiration date: the server drops any date sent with them (create and update) and they are never "expiring soon" in meal
 suggestions. The app tracks how long they have been stored and reminds every `REMINDER_EVERY_DAYS` days (produce 7, home cooked 1,
 street food 1). Re-run `sql/schema.sql` in Supabase so the database accepts the new categories.
+
+
+## Limits (anti-spam)
+
+- A meal needs at least `MIN_INGREDIENTS` (3) DIFFERENT ingredients, on create and on edit. Error: 422 with `field: "ingredients"`.
+- An account can have at most `MAX_SHARED_MEALS` (5) meals shared at once. Sharing a 6th gives 409; sharing an already shared meal is fine; unsharing frees a slot.
+- A meal with fewer than 3 ingredients (made before the rule) cannot be shared and is never returned by `GET /recipes/suggested`.
+- Both numbers live in `app/schemas/recipe.py` and in the app (`features/recipes/limits.ts`).

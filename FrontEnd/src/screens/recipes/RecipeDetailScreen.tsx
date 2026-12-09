@@ -16,6 +16,7 @@ import { PrimaryButton, TextLink } from '../../components/Buttons';
 import { CookSheet } from '../../components/recipes/CookSheet';
 import { OverviewGrid } from '../../components/recipes/OverviewGrid';
 import { hasOverview } from '../../features/recipes/overview';
+import { MAX_SHARED_MEALS, MIN_INGREDIENTS, distinctIngredientCount } from '../../features/recipes/limits';
 import { FLAGGED_NOTE, RecipeForm } from '../../components/recipes/RecipeForm';
 import { RecipeHeader } from '../../components/recipes/RecipeHeader';
 import { formatQuantity } from '../../features/recipes/quantity';
@@ -89,7 +90,11 @@ export default function RecipeDetailScreen() {
       await action();
       await load();
     } catch (e) {
-      Alert.alert('Could not update', e instanceof Error ? e.message : 'Something went wrong. Try again.');
+      const limit = e instanceof ApiError && e.status === 409;
+      Alert.alert(
+        limit ? 'Share limit reached' : 'Could not update',
+        e instanceof Error ? e.message : 'Something went wrong. Try again.',
+      );
     } finally {
       setShareBusy(false);
     }
@@ -98,9 +103,17 @@ export default function RecipeDetailScreen() {
   function toggleShare() {
     if (!recipe || shareBusy) return;
     if (!recipe.isShared) {
+      // Older meals made before the 3-ingredient rule cannot be shared until they are edited.
+      if (distinctIngredientCount(recipe.ingredients.map((i) => i.name)) < MIN_INGREDIENTS) {
+        Alert.alert(
+          'Needs more ingredients',
+          `A meal needs at least ${MIN_INGREDIENTS} different ingredients to be shared. Edit this meal and add more first.`,
+        );
+        return;
+      }
       Alert.alert(
         'Share this meal?',
-        'Anyone on MiFoo will be able to see this recipe, its photo and your name, and save it to their meals. They cannot change it. You can unshare it at any time.',
+        `Anyone on MiFoo will be able to see this recipe, its photo and your name, and save it to their meals. They cannot change it. You can unshare it at any time.\n\nEach account can share up to ${MAX_SHARED_MEALS} meals at a time.`,
         [
           { text: 'Cancel', style: 'cancel' },
           { text: 'Share', onPress: () => runShareAction(() => shareRecipe(recipe.id)) },

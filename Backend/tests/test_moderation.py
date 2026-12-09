@@ -63,11 +63,11 @@ def test_real_foods_with_rude_looking_words_pass(world):
 
 def test_unknown_ingredients_are_checked_in_one_call_and_cached(world, claude):
     c, h = world
-    ok = {**PASTA, "ingredients": [{"name": "Gochujang", "quantity": 1, "unit": "tbsp"}, {"name": "Garlic", "quantity": 1, "unit": "cloves"}]}
+    ok = {**PASTA, "ingredients": [{"name": "Gochujang", "quantity": 1, "unit": "tbsp"}, {"name": "Garlic", "quantity": 1, "unit": "cloves"}, {"name": "Rice", "quantity": 1, "unit": "cup"}]}
     assert c.post("/recipes", headers=h, json=ok).status_code == 201
     assert ["Gochujang"] in claude  # Garlic is a known food: never sent
 
-    bad = {**PASTA, "ingredients": [{"name": "Blorptastic", "quantity": 1, "unit": "cup"}]}
+    bad = {**PASTA, "ingredients": [{"name": "Blorptastic", "quantity": 1, "unit": "cup"}, {"name": "Garlic", "quantity": 1, "unit": None}, {"name": "Rice", "quantity": 1, "unit": None}]}
     r = c.post("/recipes", headers=h, json=bad)
     assert r.status_code == 422 and "Blorptastic" in r.json()["detail"] and "ingredient" in r.json()["detail"]
     calls = len(claude)
@@ -167,14 +167,14 @@ def test_rejections_say_which_field(world, claude):
     c, h = world
     r = c.post("/recipes", headers=h, json={**PASTA, "title": "fUck pasta"})
     assert r.json() == {"detail": "Please remove inappropriate language from the meal name.", "field": "title"}
-    ings = [{"name": "garlic", "quantity": 1, "unit": None}, {"name": "sh1t", "quantity": 1, "unit": None}]
+    ings = [{"name": "garlic", "quantity": 1, "unit": None}, {"name": "sh1t", "quantity": 1, "unit": None}, {"name": "rice", "quantity": 1, "unit": None}]
     r = c.post("/recipes", headers=h, json={**PASTA, "ingredients": ings})
     assert r.json()["field"] == "ingredients" and r.json()["index"] == 1
     r = c.post("/recipes", headers=h, json={**PASTA, "steps": ["ok", "fine", "f_u_c_k this"]})
     assert r.json()["field"] == "steps" and r.json()["index"] == 2
     r = c.post("/items", headers=h, json={**ITEM, "itemName": "b!tch bread"})
     assert r.json()["field"] == "itemName"
-    ings = [{"name": "garlic", "quantity": 1, "unit": None}, {"name": "Blorptastic", "quantity": 1, "unit": None}]
+    ings = [{"name": "garlic", "quantity": 1, "unit": None}, {"name": "Blorptastic", "quantity": 1, "unit": None}, {"name": "rice", "quantity": 1, "unit": None}]
     r = c.post("/recipes", headers=h, json={**PASTA, "ingredients": ings})
     assert r.status_code == 422 and r.json()["field"] == "ingredients" and r.json()["index"] == 1
     r = c.post("/items", headers=h, json={**ITEM, "itemName": "Blorptastic"})

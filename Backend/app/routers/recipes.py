@@ -9,6 +9,8 @@ from supabase import Client
 from app.api_deps import get_current_user_id
 from app.db.client import get_supabase
 from app.schemas.recipe import (
+    MAX_SHARED_MEALS,
+    MIN_INGREDIENTS,
     CookRequest,
     CookResult,
     PhotoUpload,
@@ -17,6 +19,7 @@ from app.schemas.recipe import (
     RecipeSummary,
 )
 from app.services import moderation, pantry
+from app.services.moderation import ContentError
 
 SHARED_BEST_POOL = 200  # how many of the newest shared meals are ranked when sorting by best match
 SUGGESTION_POOL = 100  # how many of the newest shared meals are checked for suggestions
@@ -184,7 +187,8 @@ def suggested(
     db: Client = Depends(get_supabase),
 ):
     """Shared meals by OTHER people that you have not saved, which fit your pantry right now:
-    they use food that is about to expire, or you can already make them. Best fit first.
+    they use food that is about to expire, or you can already make them. Best fit first. Meals with
+    fewer than MIN_INGREDIENTS ingredients (made before that rule) are never suggested.
     Used by the Home carousel so you can discover meals; opening one lets you save it."""
     saved = {
         str(r["recipe_id"]) for r in db.table("saved_recipes").select("*").eq("user_id", str(user_id)).execute().data
@@ -197,7 +201,8 @@ def suggested(
     rows = [r for r in rows if str(r["id"]) not in saved]
     fits = [
         s for s in _annotate_all(db, user_id, rows)
-        if s["uses_expiring_soon"] or (s["can_make_now"] and s["ingredient_count"] > 0)
+        if s["ingredient_count"] >= MIN_INGREDIENTS  # older 1-2 ingredient meals are never suggested
+        and (s["uses_expiring_soon"] or s["can_make_now"])
     ]
     return pantry.recommended_order(fits)[:limit]
 
@@ -208,8 +213,23 @@ def get_recipe(recipe_id: UUID, user_id: UUID = Depends(get_current_user_id), db
 
 
 # ---- create / replace / delete ------------------------------------------------------------
+def _distinct_ingredients(names: list[str]) -> int:
+    return len({" ".join(n.lower().split()) for n in names if n and n.strip()})
+
+
+def _require_enough_ingredients(count: int, *, action: str = "save") -> None:
+    if count < MIN_INGREDIENTS:
+        raise ContentError(
+            f"A meal needs at least {MIN_INGREDIENTS} different ingredients to {action}. "
+            f"This one has {count}.",
+            "ingredients",
+        )
+
+
 def _check_content(body: RecipeIn) -> None:
-    """Profanity in any text, then: the title must look like a meal and every ingredient like a food."""
+    """At least MIN_INGREDIENTS different ingredients, profanity in any text, then: the title must
+    look like a meal and every ingredient like a food."""
+    _require_enough_ingredients(_distinct_ingredients([i.name for i in body.ingredients]))
     moderation.require_clean(meal_name=body.title)
     moderation.require_clean_many("ingredients", [i.name for i in body.ingredients])
     moderation.require_clean_many("steps", body.steps)
@@ -301,9 +321,19 @@ def delete_recipe(recipe_id: UUID, user_id: UUID = Depends(get_current_user_id),
 # ---- sharing and saving -------------------------------------------------------------------
 @router.post("/{recipe_id}/share", response_model=RecipeDetail, response_model_by_alias=True)
 def share_recipe(recipe_id: UUID, user_id: UUID = Depends(get_current_user_id), db: Client = Depends(get_supabase)):
-    """Puts your meal on the Shared Meals tab. Sharing again keeps the original share date."""
+    """Puts your meal on the Shared Meals tab. Sharing again keeps the original share date.
+    Limits (against spam): the meal needs at least MIN_INGREDIENTS different ingredients, and one
+    account can have at most MAX_SHARED_MEALS meals shared at once (unshare one to free a slot)."""
     recipe = _own_recipe(db, user_id, recipe_id)
     if not recipe.get("is_shared"):
+        rows = _ingredient_rows(db, [str(recipe_id)]).get(str(recipe_id), [])
+        _require_enough_ingredients(_distinct_ingredients([r["name"] for r in rows]), action="share")
+        shared_now = db.table("recipes").select("id").eq("user_id", str(user_id)).eq("is_shared", True).execute().data
+        if len(shared_now) >= MAX_SHARED_MEALS:
+            raise HTTPException(
+                status_code=409,
+                detail=f"You can share up to {MAX_SHARED_MEALS} meals at a time. Unshare one to share this one.",
+            )
         recipe = db.table("recipes").update(
             {"is_shared": True, "shared_at": datetime.now(timezone.utc).isoformat()}
         ).eq("id", str(recipe_id)).eq("user_id", str(user_id)).execute().data[0]

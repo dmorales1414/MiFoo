@@ -11,6 +11,11 @@ from app.schemas.base import CamelModel
 
 MAX_PHOTO_BYTES = 5 * 1024 * 1024
 MAX_SERVINGS = 999
+# Limits that stop spam (see README "Limits"): a meal needs at least this many DIFFERENT ingredients, and
+# one account can have at most this many meals shared at once. The app has the same numbers in
+# frontend/src/features/recipes/limits.ts.
+MIN_INGREDIENTS = 3
+MAX_SHARED_MEALS = 5
 
 
 def _clean(value):
@@ -40,8 +45,9 @@ class IngredientIn(CamelModel):
 
 
 class RecipeIn(CamelModel):
-    """Body of POST /recipes and PUT /recipes/{id}. A title, at least one ingredient and
-    at least one step are required (the Create recipe screen enforces the same)."""
+    """Body of POST /recipes and PUT /recipes/{id}. A title, at least MIN_INGREDIENTS different
+    ingredients and at least one step are required (the Create recipe screen enforces the same;
+    the ingredient minimum is checked in the router so the message is friendly)."""
 
     title: str = Field(min_length=1, max_length=200)
     ingredients: list[IngredientIn] = Field(min_length=1, max_length=60)

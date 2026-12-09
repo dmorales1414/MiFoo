@@ -1,6 +1,7 @@
 import { useCallback, useMemo, useRef, useState } from 'react';
 
 import { ApiError } from '../../services/api';
+import { MIN_INGREDIENTS, distinctIngredientCount } from './limits';
 import type { PickedPhoto } from '../../services/photoPicker';
 import type { Recipe, RecipeInput } from '../../types/recipe';
 import { cleanServingsInput, parseCalories, parseServings, parseTime, timeToDraft, type TimeDraft } from './overview';
@@ -143,11 +144,14 @@ export function useRecipeForm(initial?: Recipe) {
   const missing = useMemo(() => {
     const list: string[] = [];
     if (!title.trim()) list.push('a title');
-    if (ingredients.length === 0) list.push('at least one ingredient');
+    const have = distinctIngredientCount(ingredients.map((i) => i.name));
+    if (have < MIN_INGREDIENTS) {
+      list.push(`at least ${MIN_INGREDIENTS} different ingredients (${have} so far)`);
+    }
     if (finalSteps.length === 0) list.push('at least one step');
     return list;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [title, ingredients.length, finalSteps.length]);
+  }, [title, ingredients, finalSteps.length]);
 
   const prepParsed = parseTime(prep);
   const cookParsed = parseTime(cook);
@@ -182,7 +186,7 @@ export function useRecipeForm(initial?: Recipe) {
     steps, stepInput, setStepInput, addStepsFromInput, updateStep, removeStep,
     photo, setPhoto,
     prep, setPrep, cook, setCook, servings, setServings, calories, setCalories,
-    missing, badAmounts, badOverview, canSubmit, toInput,
+    missing, badAmounts, badOverview, canSubmit, toInput, ingredientsHave: distinctIngredientCount(ingredients.map((i) => i.name)),
     problem, flagError,
   };
 }

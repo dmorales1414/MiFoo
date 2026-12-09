@@ -6,6 +6,7 @@ import { ActivityIndicator, Pressable, Text, TextInput, View } from 'react-nativ
 import { normalizeUnit, unitLabel } from '../../features/recipes/units';
 import { useIngredientSearch } from '../../features/recipes/useIngredientSearch';
 import type { RecipeForm } from '../../features/recipes/useRecipeForm';
+import { MIN_INGREDIENTS } from '../../features/recipes/limits';
 import { parseQuantity } from '../../features/recipes/quantity';
 import { styles } from '../../styles/recipes/recipeForm.styles';
 import { colors } from '../../styles/theme';
@@ -31,6 +32,11 @@ export function IngredientsEditor({ form }: { form: RecipeForm }) {
     <View style={styles.card}>
       {form.ingredients.length === 0 ? (
         <Text style={styles.emptyIngredients}>No ingredients yet. Search below to add some.</Text>
+      ) : null}
+      {form.ingredientsHave < MIN_INGREDIENTS ? (
+        <Text style={styles.emptyIngredients}>
+          A meal needs at least {MIN_INGREDIENTS} different ingredients ({form.ingredientsHave} so far).
+        </Text>
       ) : null}
 
       {form.ingredients.map((ing) => {

@@ -517,3 +517,10 @@ The large "Meals" and "Pantry" titles were removed.
 - **Reminders** (`utils/reminders.ts`): produce every week, Home Cooked and Street Food every day, at 9:00 AM. The bell lists them once they have been stored for one interval (a week / a day), in gray.
 - **Database:** re-run `Backend/sql/schema.sql`. It adds the two new categories to the check constraint and clears any old date on those rows.
 - **Photos** (`services/photoPicker.ts`): the picker no longer opens a crop screen or returns base64 (both load the full picture into memory, which can turn the screen gray on very large photos). With `expo-image-manipulator` installed the picture is shrunk to 1280 px on the long side (JPEG, quality 0.7, smaller if still over about 5 MB) before it is shown or uploaded. Without it, the old compressed picker result is used and a too-large photo shows a message instead of freezing.
+
+
+## 18. Anti-spam limits
+
+- **At least 3 different ingredients per meal** (`features/recipes/limits.ts: MIN_INGREDIENTS`). The recipe form says how many you have so far and will not save until there are 3 (capitals and spaces do not make an ingredient "different"). Meals made before this rule keep working, but cannot be shared until edited, and are never suggested to other people.
+- **At most 5 shared meals per account** (`MAX_SHARED_MEALS`). The Share dialog says so; at the limit the server answers 409 and the app shows "Share limit reached". Unsharing a meal frees a slot.
+- The server enforces both (`Backend/app/schemas/recipe.py`: `MIN_INGREDIENTS`, `MAX_SHARED_MEALS`). Change the numbers in both places.

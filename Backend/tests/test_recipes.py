@@ -88,7 +88,7 @@ def test_list_is_recommended_order(world):
     add_item(c, h, "Spinach", SOON)
     plain = c.post("/recipes", headers=h, json={**PASTA, "title": "Plain"}).json()
     spin = c.post("/recipes", headers=h, json={
-        "title": "Spinach Soup", "ingredients": [{"name": "spinach", "quantity": 2, "unit": "cup"}], "steps": ["Cook."]}).json()
+        "title": "Spinach Soup", "ingredients": [{"name": "spinach", "quantity": 2, "unit": "cup"}, {"name": "garlic", "quantity": 1, "unit": None}, {"name": "olive oil", "quantity": 1, "unit": None}], "steps": ["Cook."]}).json()
     titles = [r["title"] for r in c.get("/recipes", headers=h).json()]
     assert titles == ["Spinach Soup", "Plain"], (titles, plain["id"], spin["id"])
 
@@ -96,12 +96,12 @@ def test_list_is_recommended_order(world):
 def test_replace_recipe(world):
     c, db, h = world
     rid = c.post("/recipes", headers=h, json=PASTA).json()["id"]
-    edit = {"title": "Better Pasta", "ingredients": [{"name": "penne", "quantity": 1.5, "unit": "cup"}], "steps": ["Cook it."]}
+    edit = {"title": "Better Pasta", "ingredients": [{"name": "penne", "quantity": 1.5, "unit": "cup"}, {"name": "garlic", "quantity": 1, "unit": None}, {"name": "basil", "quantity": 1, "unit": None}], "steps": ["Cook it."]}
     r = c.put(f"/recipes/{rid}", headers=h, json=edit)
     assert r.status_code == 200
     d = r.json()
-    assert d["title"] == "Better Pasta" and [i["name"] for i in d["ingredients"]] == ["penne"] and d["steps"] == ["Cook it."]
-    assert len(db.tables["recipe_ingredients"]) == 1  # old rows gone
+    assert d["title"] == "Better Pasta" and [i["name"] for i in d["ingredients"]] == ["penne", "garlic", "basil"] and d["steps"] == ["Cook it."]
+    assert len(db.tables["recipe_ingredients"]) == 3  # old rows gone
 
 
 def test_recipes_are_private_to_their_owner(world):
@@ -403,8 +403,8 @@ def test_shared_feed_best_sort_ranks_by_the_viewers_pantry(two):
     c, _, h, other = two
     # Oldest share fits the viewer's pantry perfectly; newer ones fit worse.
     make_shared(c, h, title="Pantry Pasta")
-    make_shared(c, h, title="Mystery Stew", ingredients=[{"name": "dragonfruit", "quantity": 1, "unit": None}])
-    make_shared(c, h, title="Half Pasta", ingredients=[{"name": "garlic", "quantity": 1, "unit": None}, {"name": "dragonfruit", "quantity": 1, "unit": None}])
+    make_shared(c, h, title="Mystery Stew", ingredients=[{"name": "dragonfruit", "quantity": 1, "unit": None}, {"name": "durian", "quantity": 1, "unit": None}, {"name": "lychee", "quantity": 1, "unit": None}])
+    make_shared(c, h, title="Half Pasta", ingredients=[{"name": "garlic", "quantity": 1, "unit": None}, {"name": "dragonfruit", "quantity": 1, "unit": None}, {"name": "durian", "quantity": 1, "unit": None}])
     for name in ("Spaghetti", "Garlic", "Olive Oil"):
         add_item(c, other, name, LATER)
     newest = [m["title"] for m in c.get("/recipes/shared", headers=other).json()]
@@ -415,3 +415,60 @@ def test_shared_feed_best_sort_ranks_by_the_viewers_pantry(two):
     page2 = [m["title"] for m in c.get("/recipes/shared?sort=best&limit=2&offset=2", headers=other).json()]
     assert page2 == ["Mystery Stew"]
     assert c.get("/recipes/shared?sort=nonsense", headers=other).status_code == 422
+
+
+# ---- anti-spam limits ----------------------------------------------------------------------
+def _meal(c, h, n_ingredients, title="Test Meal"):
+    names = ["spaghetti", "garlic", "olive oil", "basil", "tomato", "onion"][:n_ingredients]
+    ings = [{"name": n, "quantity": 1, "unit": None} for n in names]
+    return c.post("/recipes", headers=h, json={"title": title, "ingredients": ings, "steps": ["Cook."]})
+
+
+def test_a_meal_needs_at_least_three_different_ingredients(world):
+    c, _, h = world
+    for n in (1, 2):
+        r = _meal(c, h, n)
+        assert r.status_code == 422 and r.json()["field"] == "ingredients" and "at least 3" in r.json()["detail"]
+    assert _meal(c, h, 3).status_code == 201
+    # The same ingredient three times is still one ingredient.
+    same = [{"name": n, "quantity": 1, "unit": None} for n in ("garlic", "Garlic", " garlic ")]
+    assert c.post("/recipes", headers=h, json={"title": "Garlic", "ingredients": same, "steps": ["Cook."]}).status_code == 422
+    # Editing a meal keeps the rule.
+    rid = _meal(c, h, 3, "Edit Me").json()["id"]
+    one = {"title": "Edit Me", "ingredients": [{"name": "garlic", "quantity": 1, "unit": None}], "steps": ["Cook."]}
+    assert c.put(f"/recipes/{rid}", headers=h, json=one).status_code == 422
+
+
+def test_an_account_can_share_at_most_five_meals(two):
+    c, db, h, other = two
+    ids = [_meal(c, h, 3, f"Meal {n}").json()["id"] for n in range(6)]
+    for rid in ids[:5]:
+        assert c.post(f"/recipes/{rid}/share", headers=h).status_code == 200
+    r = c.post(f"/recipes/{ids[5]}/share", headers=h)
+    assert r.status_code == 409 and "up to 5" in r.json()["detail"]
+    # Sharing a meal that is already shared is fine, and does not use another slot.
+    assert c.post(f"/recipes/{ids[0]}/share", headers=h).status_code == 200
+    # Unsharing frees a slot.
+    assert c.delete(f"/recipes/{ids[0]}/share", headers=h).status_code == 200
+    assert c.post(f"/recipes/{ids[5]}/share", headers=h).status_code == 200
+    # The limit is per account: someone else can still share.
+    oid = _meal(c, other, 3, "Bob Meal").json()["id"]
+    assert c.post(f"/recipes/{oid}/share", headers=other).status_code == 200
+
+
+def test_old_small_meals_cannot_be_shared_or_suggested(two):
+    c, db, h, other = two
+    rid = _meal(c, h, 3, "Old Meal").json()["id"]
+    # Simulate a meal made before the rule: drop its ingredients down to one.
+    rows = [r for r in db.tables["recipe_ingredients"] if str(r["recipe_id"]) == str(rid)]
+    for r in rows[1:]:
+        db.tables["recipe_ingredients"].remove(r)
+    r = c.post(f"/recipes/{rid}/share", headers=h)
+    assert r.status_code == 422 and "at least 3" in r.json()["detail"]
+    # Even if it was already shared, a 1-ingredient meal never shows up as a suggestion.
+    for rec in db.tables["recipes"]:
+        if str(rec["id"]) == str(rid):
+            rec["is_shared"] = True
+            rec["shared_at"] = "2026-10-01T00:00:00+00:00"
+    add_item(c, other, rows[0]["name"], LATER)
+    assert c.get("/recipes/suggested", headers=other).json() == []
